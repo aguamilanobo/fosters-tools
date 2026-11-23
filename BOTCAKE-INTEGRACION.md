@@ -81,11 +81,11 @@ Usar BOTCAKE-INSTRUCCIONES.md como nuevo texto maestro exclusivo de Fosters. Ant
 
 ## Base de conocimiento vigente
 
-Usar los seis documentos V6 de docs/knowledge y BOTCAKE-INSTRUCCIONES.md (V13). Los seis documentos V3 del Drive aún requieren sustitución manual en los originales y actualización de la fuente de Botcake; este repositorio no los modifica remotamente. Ver docs/knowledge/REVISION-Y-PUBLICACION.md. Dos Polo a 560 Bs equivalen a dos unidades de 280 Bs: no anunciar ahorro para esa cantidad.
+Usar los seis documentos V7 de docs/knowledge y BOTCAKE-INSTRUCCIONES.md (V14). Los seis documentos V3 del Drive aún requieren sustitución manual en los originales y actualización de la fuente de Botcake; este repositorio no los modifica remotamente. Ver docs/knowledge/REVISION-Y-PUBLICACION.md. Dos Polo a 560 Bs equivalen a dos unidades de 280 Bs: no anunciar ahorro para esa cantidad.
 
 ## Venta directa y estilo V13
 
-Fosters vende por dropshipping sin consulta previa de inventario. La ficha indica stock_check_required=false. El orquestador avanza con variante completa aunque wants_to_buy=false, reconoce varios colores y devuelve mensajes breves. No afirmar stock comprobado ni reservas. Transferir con datos de envío completos y detener IA, sin un resumen largo. Instalar instrucciones V13 y base V6 en Botcake; el despliegue no cambia esas fuentes remotas.
+Fosters vende por dropshipping sin consulta previa de inventario. La ficha indica stock_check_required=false. El orquestador avanza con variante completa aunque wants_to_buy=false, reconoce varios colores y devuelve mensajes breves. No afirmar stock comprobado ni reservas. Transferir con datos de envío completos y detener IA, sin un resumen largo. Instalar instrucciones V14 y base V7 en Botcake; el despliegue no cambia esas fuentes remotas.
 
 ## Apertura completa V13 — corrección de clasificación y prioridad
 
@@ -119,3 +119,24 @@ acciones del primer mensaje y la recepción de imágenes en WhatsApp: solo se
 verificó el contrato y clasificación del backend, no la ejecución de Botcake.
 
 No mapear $.media_sent a opening_sent: este backend devuelve un plan y no observa la entrega de Botcake. El estado de apertura se completa en la secuencia real de envío. Para clientes antiguos que mandan solo product sin contexto ni estado completado, se devuelve la apertura pendiente; la integración debe conservar el estado real para no repetirla.
+
+## Pregunta final comercial V14
+
+El orquestador devuelve next_question, follow_up_action y must_end_with_question
+según los datos conocidos del pedido. Las respuestas de color/material/precio
+reconocidas se combinan con la pregunta pendiente en message/message_hint.
+Ejemplo: color Beige sin talle → “Es beige. ¿Qué talle buscás?”; con talle ya
+conocido → ciudad; ciudad Santa Cruz → ubicación; otro departamento → solo el
+nombre/CI faltante. En derivación must_end_with_question=false y next_question=null.
+Si una respuesta a fotos/consulta tiene entrega completa, handoff_after_response=true
+indica derivar después de resolverla, sin inventar otra pregunta.
+
+No se cambiaron los parámetros obligatorios de las habilidades ni los cálculos
+compartidos de talla/descuento. Los efectos llegan por los endpoints existentes;
+no se necesita crear una habilidad para usarlos. La consulta de producto incluye
+una pregunta orientativa y la regla de reconciliarla con el historial completo.
+
+Límite: este backend no intercepta el texto que Botcake redacta sin llamar a la
+API ni puede reemplazar el prompt remoto desde Git. Las instrucciones V14 y la
+base V7 quedan preparadas en el repositorio; no se afirmó haberlas instalado en
+el panel de Botcake. No hay herramientas de edición de Botcake en esta sesión.

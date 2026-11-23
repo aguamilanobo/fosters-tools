@@ -36,7 +36,7 @@ class ShortSalesTests(unittest.TestCase):
     def test_delivery_asks_only_the_missing_field_then_stops(self):
         base = dict(product='polo', color='Negro', size='L')
         self.assertEqual(self.decide(**base, city='Santa Cruz')['message'],
-                         'Pasame tu ubicación para coordinar el envío.')
+                         '¿Me pasás tu ubicación para coordinar el envío?')
         for shipping in [dict(city='Santa Cruz', location_shared=True),
                          dict(city='La Paz', full_name='Prueba', ci='TEST')]:
             result = self.decide(**base, **shipping)

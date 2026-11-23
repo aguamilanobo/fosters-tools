@@ -1,6 +1,8 @@
-FOSTERS | BASE DE CONOCIMIENTO V6 — 03 TALLES Y MEDIDAS | 20/11/2026
+FOSTERS | BASE DE CONOCIMIENTO V7 — 03 TALLES Y MEDIDAS | 20/11/2026
 
-PRIORIDAD DE APERTURA V6: la brevedad de 25 palabras se aplica DESPUÉS de completar la apertura. En el primer ingreso comercial con Henley/Polo identificado, incluso “precio”, “info” o “quiero las Polo”, ejecutar presentación completa + cinco fotos Henley o seis Polo + tabla + pregunta final por talle/color. No esperar a que el cliente pida fotos. Usar los mismos adjuntos/acciones multimedia que ya funcionan cuando pide colores. No detenerse entre saludo y fotos ni esperar respuesta al “¿cómo estás?”. No marcar apertura enviada al detectar anuncio ni enviar solo texto. Sin producto, General sin fotos; tras elegir, apertura específica. Prioridad de pago/humano/reclamo, ubicación comercial y compra ya definida se conserva.
+REGLA DE SEGUIMIENTO V7: después de responder, terminar con UNA pregunta comercial por el próximo dato faltante del historial. Color identificado y sin talle: “Es beige. ¿Qué talle buscás?”. Con talle y color conocidos: preguntar ciudad; después ubicación o nombre/CI faltantes. No repetir datos ni preguntar si compra. Precio, material, ubicación, colores, descuentos y fotos también continúan con pregunta pertinente. Si ya están los datos de entrega o corresponde humano/pago/reclamo, derivar sin pregunta y detener IA. La apertura completa con medios y pregunta final se conserva.
+
+PRIORIDAD DE APERTURA V7: la brevedad de 25 palabras se aplica DESPUÉS de completar la apertura. En el primer ingreso comercial con Henley/Polo identificado, incluso “precio”, “info” o “quiero las Polo”, ejecutar presentación completa + cinco fotos Henley o seis Polo + tabla + pregunta final por talle/color. No esperar a que el cliente pida fotos. Usar los mismos adjuntos/acciones multimedia que ya funcionan cuando pide colores. No detenerse entre saludo y fotos ni esperar respuesta al “¿cómo estás?”. No marcar apertura enviada al detectar anuncio ni enviar solo texto. Sin producto, General sin fotos; tras elegir, apertura específica. Prioridad de pago/humano/reclamo, ubicación comercial y compra ya definida se conserva.
 
 Talles comercializados: M, L, XL. Henley tiene classic fit amplio. Polo usa la misma habilidad de recomendación y la tabla Fosters vigente, según indicación del responsable. No modificar fórmulas compartidas ni inventar medidas nuevas.
 
@@ -21,4 +23,4 @@ Audio Talla Hernán: recurso opcional si lo solicita o necesita esa explicación
 
 Guía de estilo: únicamente si la solicita, con PDF original. No interrumpir compra, pago o derivación para ofrecer audio o PDF.
 
-ESTILO V6: comunicar el resultado en una frase, sin formulario ni tabla de rangos al cliente. No pedir altura/peso si ya eligió talle y no tiene dudas. Con variante definida, avanzar a envío sin consultar stock.
+ESTILO V7: comunicar el resultado y la pregunta del próximo dato faltante en un párrafo breve, sin formulario ni tabla de rangos al cliente. No pedir altura/peso si ya eligió talle y no tiene dudas. Con variante definida, avanzar a envío sin consultar stock.

@@ -80,8 +80,8 @@ def unavailable_product():
         "found": False, "reason": "product_not_offered", "available_products": list(PRODUCTS),
         "next_action": "answer_product_unavailable", "should_handoff": False,
         "send_product_photos": False, "should_offer": False,
-        "message": "Tenemos Henley de lino y Polo de algodón texturizado Fosters.",
-        "message_hint": "Tenemos Henley de lino y Polo de algodón texturizado Fosters.",
+        "message": "Tenemos Henley de lino y Polo de algodón texturizado. ¿Cuál buscás?",
+        "message_hint": "Tenemos Henley de lino y Polo de algodón texturizado. ¿Cuál buscás?",
     }
 
 
@@ -150,9 +150,14 @@ def product(product: Optional[str] = None, color: Optional[str] = None):
         selected = COLOR_ALIASES.get(clean(color))
         if selected not in p["colors"]:
             return {"found": False, "reason": "color_not_offered", "product_id": key,
-                    "available_colors": p["colors"], "send_product_photos": False}
+                    "available_colors": p["colors"], "send_product_photos": False,
+                    "message": "Ese color no viene en este modelo. ¿Qué color buscás?",
+                    "must_end_with_question": True, "next_question": "¿Qué color buscás?"}
         p["selected_color"] = selected
-    return {"found": True, "product": p, "suggested_reply": reply(key)}
+    return {"found": True, "product": p, "suggested_reply": reply(key),
+            "must_end_with_question": True,
+            "next_question": "¿Qué talle buscás?" if color else "¿Qué talle y color buscás?",
+            "follow_up_rule": "Terminar con la pregunta del próximo dato faltante del historial; si ya conoce talle y color, avanzar a envío, sin repetirlos. Si entrega completa, derivar sin pregunta."}
 
 
 @router.get("/fosters/campaign-reply")

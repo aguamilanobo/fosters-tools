@@ -1,7 +1,7 @@
 """Fosters-only sales wording and variant parsing; no inventory lookup."""
 import re
 
-from fosters_products import COLOR_ALIASES, PRODUCTS, clean
+from fosters_products import COLOR_ALIASES, PRODUCTS, clean, product_key
 
 HANDOFF_REPLY = "Perfecto, querido. Enseguida te contacta alguien del equipo."
 LOCATION_REPLY = "Somos tienda online de Santa Cruz. Enviamos a domicilio y a todo Bolivia."
@@ -30,12 +30,106 @@ def shipping_question(missing):
     return "¿Me pasás tu nombre completo y CI?"
 
 
-def sales_policy(result):
+def next_sales_question(context):
+    key = product_key(context.get('product')) or product_key(context.get('message'))
+    if key is None:
+        return 'ask_product', '¿Buscás Henley o Polo?'
+    colors = selected_colors(context.get('color'), key)
+    size = str(context.get('size') or '').strip().upper()
+    if not colors and size not in PRODUCTS[key]['sizes']:
+        return 'ask_variant', '¿Qué talle y color buscás?'
+    if not colors:
+        return 'ask_color', '¿Qué color buscás?'
+    if size not in PRODUCTS[key]['sizes']:
+        return 'ask_size', '¿Qué talle buscás?'
+    destination = f"{context.get('city') or ''} {context.get('department') or ''}".strip().lower()
+    if not destination:
+        return 'ask_destination', '¿De qué ciudad sos?'
+    if 'santa cruz' in destination or destination == 'scz':
+        if not context.get('location_shared'):
+            return 'ask_location', '¿Me pasás tu ubicación para coordinar el envío?'
+    else:
+        missing = [field for field in ('full_name', 'ci') if not str(context.get(field) or '').strip()]
+        if missing:
+            return 'ask_name_ci', shipping_question(missing)
+    return 'handoff', None
+
+
+def known_product_answer(context):
+    """Only answer facts available in the supplied context, never guess image color."""
+    key = product_key(context.get('product')) or product_key(context.get('message'))
+    if key is None:
+        return ''
+    text = clean(context.get('message'))
+    colors = selected_colors(context.get('color'), key)
+    names_color = any(re.search(r'\b' + re.escape(alias) + r'\b', text) for alias in COLOR_ALIASES)
+    color_question = (re.search(r'\b(que color|cual es el color|que tono)\b', text)
+                      or re.search(r'\bes\b', text) and '?' in text and names_color)
+    if len(colors) == 1 and color_question:
+        return 'Es ' + colors[0].lower() + '.'
+    if re.search(r'\b(precio|precios|valor)\b', text) or re.search(r'\bcuanto\b.*\b(cuesta|cuestan|sale|vale)\b', text):
+        label = 'La Henley' if key == 'henley' else 'La Polo'
+        return f"{label} está a {PRODUCTS[key]['price_bs']} Bs."
+    if re.search(r'\b(material|composicion|tela)\b', text):
+        return 'Es 55% lino y 45% algodón.' if key == 'henley' else 'Es de algodón texturizado.'
+    if re.search(r'\bcolores\b', text):
+        names = [c.lower() for c in PRODUCTS[key]['colors']]
+        return 'Viene en ' + ', '.join(names[:-1]) + ' y ' + names[-1] + '.'
+    return ''
+
+
+def sales_policy(result, context=None):
+    context = context.model_dump() if hasattr(context, 'model_dump') else dict(context or {})
+    terminal = result.get('should_handoff') or result.get('handoff_required') or result.get('next_action') == 'handoff'
+    if terminal:
+        return {**result, 'stock_check_required': False, 'fulfillment_model': 'dropshipping',
+                'response_style': 'one_short_paragraph', 'max_response_words': 25,
+                'must_end_with_question': False, 'next_question': None, 'follow_up_action': 'handoff'}
     if result.get('opening_required'):
         return {**result, 'stock_check_required': False, 'fulfillment_model': 'dropshipping',
-                'response_style': 'complete_product_opening', 'max_response_words': None}
-    return {**result, 'stock_check_required': False, 'fulfillment_model': 'dropshipping',
-            'response_style': 'one_short_paragraph', 'max_response_words': 25}
+                'response_style': 'complete_product_opening', 'max_response_words': None,
+                'must_end_with_question': True, 'next_question': result['opening_question'],
+                'follow_up_action': 'ask_variant'}
+    action = result.get('next_action')
+    fixed = {'ask_product': '¿Buscás Henley o Polo?', 'ask_color': '¿Qué color buscás?',
+             'ask_size': '¿Qué talle buscás?', 'ask_destination': '¿De qué ciudad sos?',
+             'ask_location': '¿Me pasás tu ubicación para coordinar el envío?',
+             'ask_name_ci': shipping_question(result.get('missing_fields', [])),
+             'ask_quantity_for_discount': '¿Cuántas prendas querés llevar?',
+             'recommend_size': '¿Cuánto medís y cuánto pesás?'}
+    follow_action, question = ((action, fixed[action]) if action in fixed else next_sales_question(context))
+    policy = {**result, 'stock_check_required': False, 'fulfillment_model': 'dropshipping',
+              'response_style': 'one_short_paragraph', 'max_response_words': 25,
+              'must_end_with_question': question is not None, 'next_question': question,
+              'follow_up_action': follow_action}
+    if question is None:
+        policy.update(handoff_after_response=True,
+                      message_hint='Resolver lo solicitado y derivar; no agregar preguntas ni reiniciar la venta.')
+        return policy
+    answer_actions = {'continue_sales', 'ask_color', 'ask_size', 'ask_destination', 'ask_location', 'ask_name_ci'}
+    answer = known_product_answer(context) if action in answer_actions else ''
+    text = result.get('message') or result.get('suggested_reply') or ''
+    if action in fixed and action != 'ask_product':
+        text = answer or ''
+    elif answer:
+        text = answer
+    if text:
+        ending = re.search(r'¿[^¿?]+\?\s*$', text)
+        if ending:
+            policy['next_question'] = ending.group(0).strip()
+        else:
+            text = text.strip() + ' ' + question
+        policy.update(message=text, message_hint=text)
+        if 'suggested_reply' in result:
+            policy['suggested_reply'] = text
+    elif action in fixed or action == 'send_catalog':
+        policy.update(message=question, message_hint=question)
+    else:
+        prefix = 'Consultar get_fosters_discount y responder el total solicitado.' if action == 'get_discount' else 'Responder lo consultado en una frase.'
+        policy['message_hint'] = prefix + ' Terminar con: ' + question + ' No repetir datos conocidos.'
+    if action == 'answer_store_location':
+        policy['stop_after_reply'] = True  # End this turn after the answer AND its follow-up.
+    return policy
 
 
 def is_entry_message(value):

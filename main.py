@@ -255,7 +255,7 @@ def prepare_shipping(data: ShippingPrepRequest):
         return {"shipping_type":"not_ready","missing_fields":["city_or_department"],"next_step":"ask_destination","handoff_required":False,"message":"¿De qué ciudad sos?"}
     if is_santa_cruz:
         if not data.location_shared:
-            return {"shipping_type":"santa_cruz","missing_fields":["location"],"next_step":"ask_location","handoff_required":False,"message":"Pasame tu ubicación para coordinar el envío."}
+            return {"shipping_type":"santa_cruz","missing_fields":["location"],"next_step":"ask_location","handoff_required":False,"message":"¿Me pasás tu ubicación para coordinar el envío?"}
         return {"shipping_type":"santa_cruz","missing_fields":[],"next_step":"handoff_admin","handoff_required":True,"message":HANDOFF_REPLY}
     missing_fields = []
     if not (data.full_name or "").strip(): missing_fields.append("full_name")
@@ -1677,6 +1677,9 @@ class NextActionRequest(BaseModel):
 
 @app.post("/decide-next-action")
 def decide_next_action(data: NextActionRequest):
+    def policy(result):
+        return sales_policy(result, data)
+
     def respond(action, reason, text="", priority="normal", missing=None, **extra):
         result = {"next_action": action, "priority": priority,
                   "should_handoff": action == "handoff", "reason": reason,
@@ -1685,23 +1688,23 @@ def decide_next_action(data: NextActionRequest):
             result.update(message=text, message_hint=text)
         if action == "handoff":
             result["stop_after_handoff"] = True
-        return sales_policy(result)
+        return policy(result)
 
     if is_web_order(data.message, data.web_order):
-        return sales_policy({**disabled_web_order(), "message": HANDOFF_REPLY,
+        return policy({**disabled_web_order(), "message": HANDOFF_REPLY,
                              "message_hint": HANDOFF_REPLY, "stop_after_handoff": True})
     if data.asks_for_payment or data.asks_for_human or data.has_complaint:
         reason = "payment_request" if data.asks_for_payment else "complaint" if data.has_complaint else "human_request"
         return respond("handoff", reason, HANDOFF_REPLY, priority="critical")
     if data.asks_for_store_location:
-        return sales_policy({**location_response(), "message": FOSTERS_LOCATION_REPLY,
+        return policy({**location_response(), "message": FOSTERS_LOCATION_REPLY,
                              "message_hint": FOSTERS_LOCATION_REPLY})
 
     key = fosters_product_key(data.message) or fosters_product_key(data.product)
     if data.product and key is None and not needs_product_choice(data.product):
-        return sales_policy({**unavailable_product(), "priority": "normal", "missing_fields": []})
+        return policy({**unavailable_product(), "priority": "normal", "missing_fields": []})
     if not data.product and contains_retired_product(data.message):
-        return sales_policy({**unavailable_product(), "priority": "normal", "missing_fields": []})
+        return policy({**unavailable_product(), "priority": "normal", "missing_fields": []})
     if data.asks_for_size_help and not data.size:
         return respond("recommend_size", "size_help_requested", "¿Cuánto medís y cuánto pesás?",
                        priority="high", missing=["height_cm", "weight_kg"])
@@ -1717,7 +1720,7 @@ def decide_next_action(data: NextActionRequest):
     opening = (opening_signal and not data.opening_sent and not complete_variant
                and not data.asks_for_discount)
     if key is None and (opening or data.asks_for_catalog or data.asks_for_photos or buying or data.color or data.size):
-        return sales_policy({**general_reply(), "priority": "normal", "reason": "product_required"})
+        return policy({**general_reply(), "priority": "normal", "reason": "product_required"})
 
     if (not opening and key and data.color and not colors and not data.asks_for_discount
             and (opening or buying or data.asks_for_catalog or data.asks_for_photos)):

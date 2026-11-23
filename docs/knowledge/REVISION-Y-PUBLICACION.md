@@ -1,4 +1,4 @@
-# Actualización Fosters V6 / instrucciones V13 — 20/11/2026
+# Actualización Fosters V7 / instrucciones V14 — 20/11/2026
 
 Sustituye las bases V3/V4/V5 y las instrucciones V11/V12. Henley sigue a 300 Bs, Polo a
 280 Bs; colores, descuentos y recomendación de talla sin cambios.
@@ -20,7 +20,7 @@ Sustituye las bases V3/V4/V5 y las instrucciones V11/V12. Henley sigue a 300 Bs,
 
 ## Aplicación en Botcake
 
-Reemplazar el texto maestro por V13 y las seis fuentes de conocimiento por V6.
+Reemplazar el texto maestro por V14 y las seis fuentes de conocimiento por V7.
 Los documentos originales del Drive y el panel de Botcake no se modificaron:
 no hay herramientas autenticadas de esas aplicaciones en esta sesión. Entregar
 archivos Word/TXT directos, sin ZIP. Usar base consolidada o seis documentos,
@@ -81,3 +81,7 @@ tabla y pregunta. Después responder “L azul y negra”: debe avanzar al enví
 repetir apertura. Verificar también respuesta de IA después de los medios y
 prioridad de humano/pago. Usar un contacto propio de prueba, con estado de
 apertura del producto pendiente; no resetear masivamente contactos de clientes.
+
+## Seguimiento comercial V14
+
+El backend ahora incluye una pregunta final adaptada al contexto en las respuestas de venta y datos de seguimiento para la IA. Sin preguntas en derivación ni cuando ya corresponde cerrar. Aperturas completas intactas. Sin nuevos campos obligatorios de entrada ni cambios manuales exigidos al usuario para activar el backend desplegado. Los textos del repositorio no actualizan por sí solos el prompt de Botcake ni controlan respuestas generadas sin consulta de API.
