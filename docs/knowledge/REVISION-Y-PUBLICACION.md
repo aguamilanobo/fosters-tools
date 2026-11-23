@@ -1,4 +1,4 @@
-# Actualización Fosters V7 / instrucciones V14 — 20/11/2026
+# Actualización Fosters V8 / instrucciones V15 — 20/11/2026
 
 Sustituye las bases V3/V4/V5 y las instrucciones V11/V12. Henley sigue a 300 Bs, Polo a
 280 Bs; colores, descuentos y recomendación de talla sin cambios.
@@ -13,14 +13,14 @@ Sustituye las bases V3/V4/V5 y las instrucciones V11/V12. Henley sigue a 300 Bs,
   stock comprobado, pagos recibidos o plazos inventados.
 - Producto, talle y colores elegidos bastan para pasar a destino, sin otra
   confirmación. “L azul y negra” conserva ambos colores y avanza al envío.
-- Santa Cruz: ubicación; otros departamentos: solo nombre completo y CI faltantes.
+- Santa Cruz: ubicación; otros departamentos: solo nombre completo faltante; CI opcional.
   Después transferir y detener IA, con silencio o un único cierre breve.
 - Los bloques multimedia siguen necesarios; no se cambió su vinculación ni se
   verificó la recepción de fotos desde este cambio de código.
 
 ## Aplicación en Botcake
 
-Reemplazar el texto maestro por V14 y las seis fuentes de conocimiento por V7.
+Reemplazar el texto maestro por V15 y las seis fuentes de conocimiento por V8.
 Los documentos originales del Drive y el panel de Botcake no se modificaron:
 no hay herramientas autenticadas de esas aplicaciones en esta sesión. Entregar
 archivos Word/TXT directos, sin ZIP. Usar base consolidada o seis documentos,
@@ -40,7 +40,7 @@ Descripción sugerida para prepare_fosters_order:
 
 Descripción sugerida para prepare_fosters_shipping:
 > Con variante elegida, pedir solo ciudad si falta; Santa Cruz: ubicación; otros
-> departamentos: nombre completo y CI faltantes. Con datos completos, transferir
+> departamentos: nombre completo faltante; CI opcional. Con datos completos, transferir
 > de inmediato, sin formularios ni nuevas preguntas. No verificar inventario.
 
 Descripción sugerida para notify_fosters_handoff:
@@ -52,7 +52,7 @@ Descripción sugerida para notify_fosters_handoff:
 
 Probar “L azul y negra” con producto conocido: pregunta ciudad. Santa Cruz:
 pide ubicación. Al recibirla: deriva y no añade requisitos. Otros departamentos:
-pide solo documentos faltantes y deriva al completarlos. Probar también pago,
+pide nombre completo y deriva al recibirlo; no requiere CI. Probar también pago,
 reclamo y fotos explícitas para mantener sus prioridades. Revisar recepción de
 imágenes y reanudación de IA por separado, con un contacto de prueba.
 
@@ -85,3 +85,7 @@ apertura del producto pendiente; no resetear masivamente contactos de clientes.
 ## Seguimiento comercial V14
 
 El backend ahora incluye una pregunta final adaptada al contexto en las respuestas de venta y datos de seguimiento para la IA. Sin preguntas en derivación ni cuando ya corresponde cerrar. Aperturas completas intactas. Sin nuevos campos obligatorios de entrada ni cambios manuales exigidos al usuario para activar el backend desplegado. Los textos del repositorio no actualizan por sí solos el prompt de Botcake ni controlan respuestas generadas sin consulta de API.
+
+## V15: aplicación necesaria en Botcake
+
+Reemplazar el texto maestro por V15 y la base por V8 manteniendo los adjuntos de apertura. No dejar las versiones anteriores conectadas: todavía contienen CI obligatorio y/o el tarifario. La API y los archivos de Git están actualizados; el panel de Botcake y los originales de Drive no se editan automáticamente desde este repositorio. Para la protección de descuentos, cambiar la habilidad Fosters a /fosters/discount y pasar message real según BOTCAKE-INTEGRACION.md; mantener /discount para los consumidores compartidos de Agua Milano. Nombre completo prioritario para envíos nacionales, CI opcional; sin nuevos documentos para Santa Cruz.

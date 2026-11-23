@@ -81,11 +81,11 @@ Usar BOTCAKE-INSTRUCCIONES.md como nuevo texto maestro exclusivo de Fosters. Ant
 
 ## Base de conocimiento vigente
 
-Usar los seis documentos V7 de docs/knowledge y BOTCAKE-INSTRUCCIONES.md (V14). Los seis documentos V3 del Drive aún requieren sustitución manual en los originales y actualización de la fuente de Botcake; este repositorio no los modifica remotamente. Ver docs/knowledge/REVISION-Y-PUBLICACION.md. Dos Polo a 560 Bs equivalen a dos unidades de 280 Bs: no anunciar ahorro para esa cantidad.
+Usar los seis documentos V8 de docs/knowledge y BOTCAKE-INSTRUCCIONES.md (V15). Los seis documentos V3 del Drive aún requieren sustitución manual en los originales y actualización de la fuente de Botcake; este repositorio no los modifica remotamente. Ver docs/knowledge/REVISION-Y-PUBLICACION.md. Dos Polo a 560 Bs equivalen a dos unidades de 280 Bs: no anunciar ahorro para esa cantidad.
 
 ## Venta directa y estilo V13
 
-Fosters vende por dropshipping sin consulta previa de inventario. La ficha indica stock_check_required=false. El orquestador avanza con variante completa aunque wants_to_buy=false, reconoce varios colores y devuelve mensajes breves. No afirmar stock comprobado ni reservas. Transferir con datos de envío completos y detener IA, sin un resumen largo. Instalar instrucciones V14 y base V7 en Botcake; el despliegue no cambia esas fuentes remotas.
+Fosters vende por dropshipping sin consulta previa de inventario. La ficha indica stock_check_required=false. El orquestador avanza con variante completa aunque wants_to_buy=false, reconoce varios colores y devuelve mensajes breves. No afirmar stock comprobado ni reservas. Transferir con datos de envío completos y detener IA, sin un resumen largo. Instalar instrucciones V15 y base V8 en Botcake; el despliegue no cambia esas fuentes remotas.
 
 ## Apertura completa V13 — corrección de clasificación y prioridad
 
@@ -127,7 +127,7 @@ según los datos conocidos del pedido. Las respuestas de color/material/precio
 reconocidas se combinan con la pregunta pendiente en message/message_hint.
 Ejemplo: color Beige sin talle → “Es beige. ¿Qué talle buscás?”; con talle ya
 conocido → ciudad; ciudad Santa Cruz → ubicación; otro departamento → solo el
-nombre/CI faltante. En derivación must_end_with_question=false y next_question=null.
+nombre completo faltante; CI opcional. En derivación must_end_with_question=false y next_question=null.
 Si una respuesta a fotos/consulta tiene entrega completa, handoff_after_response=true
 indica derivar después de resolverla, sin inventar otra pregunta.
 
@@ -137,6 +137,41 @@ no se necesita crear una habilidad para usarlos. La consulta de producto incluye
 una pregunta orientativa y la regla de reconciliarla con el historial completo.
 
 Límite: este backend no intercepta el texto que Botcake redacta sin llamar a la
-API ni puede reemplazar el prompt remoto desde Git. Las instrucciones V14 y la
-base V7 quedan preparadas en el repositorio; no se afirmó haberlas instalado en
+API ni puede reemplazar el prompt remoto desde Git. Las instrucciones V15 y la
+base V8 quedan preparadas en el repositorio; no se afirmó haberlas instalado en
 el panel de Botcake. No hay herramientas de edición de Botcake en esta sesión.
+
+## Nombre principal y descuentos V15
+
+Nacional: full_name debe contener nombre y apellido, no solo nombre de pila.
+ci es opcional y no bloquea prepare-shipping, el orquestador ni payment-summary.
+El next_action ask_name_ci conserva su nombre por compatibilidad, pero solicita
+solo missing_fields=[full_name]. prepare-shipping usa next_step=ask_full_name.
+Santa Cruz mantiene su cierre por ubicación. No inferir el nombre completo desde
+un perfil: describir full_name en las habilidades como el dato real de envío.
+
+El orquestador valida la solicitud explícita en message; asks_for_discount=true
+sin una petición real no activa ofertas. Se retiró el tarifario completo del
+prompt y la base activa. Los precios normales y el cálculo compartido no cambian.
+
+Actualizar SOLO get_fosters_discount en Botcake:
+- GET https://fosters-tools.onrender.com/fosters/discount
+- quantity: Number, requerido, cantidad real.
+- message: String, requerido, sin predeterminado; texto literal de la petición
+  del cliente. Si responde la cantidad en otro turno, conservar su petición
+  explícita del historial. No inventar el mensaje ni usar un ejemplo fijo.
+- product: String opcional, henley o polo si se conoce.
+- Conservar autenticación actual y sin cuerpo JSON: son parámetros de consulta.
+- Descripción: consultar únicamente ante petición explícita de descuento, rebaja,
+  promoción o precio especial/por cantidad. Enviar mensaje real y cotizar una sola
+  cantidad; nunca desplegar el tarifario. Si promotion_allowed=false, mantener
+  precio normal y continuar al próximo dato sin inventar otra oferta.
+
+La ruta /discount anterior conserva compatibilidad para herramientas compartidas
+con aguaMILANO; no tiene la nueva validación de texto y no se debe seguir usando
+como URL de la habilidad Fosters si se busca este control estricto.
+
+En prepare_fosters_shipping y decide_fosters_next_action: full_name = nombre y
+apellido proporcionados para envío, no un apodo de perfil. ci = opcional, guardar
+si ya fue enviado, sin solicitarlo. Desmarcar Requerido en ci si una habilidad
+anterior lo exige, incluido fosters_payment_summary.

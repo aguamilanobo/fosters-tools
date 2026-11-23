@@ -70,7 +70,7 @@ class PoloAndChannelTests(unittest.TestCase):
                 result = decide_next_action(NextActionRequest(product=key, is_opening=True, **{flag: True}))
                 self.assertEqual(result['next_action'], 'handoff')
             self.assertEqual(decide_next_action(NextActionRequest(product=key, is_opening=True,
-                asks_for_discount=True, quantity=2))['next_action'], 'get_discount')
+                message="¿Hay descuento?", asks_for_discount=True, quantity=2))['next_action'], 'get_discount')
             self.assertEqual(decide_next_action(NextActionRequest(product=key, is_opening=True,
                 wants_to_buy=True, color='Negro', size='M', city='Santa Cruz', location_shared=True))['next_action'], 'handoff')
         for quantity, total in [(2, 560), (3, 810), (5, 1250)]:
@@ -99,7 +99,7 @@ class PoloAndChannelTests(unittest.TestCase):
     def test_polo_summary_never_becomes_henley(self):
         with patch.dict('os.environ', {'PRINTER_TELEGRAM_BOT_TOKEN': '', 'PRINTER_TELEGRAM_CHAT_ID': ''}):
             summary = fosters_payment_summary(FostersPaymentSummaryRequest(
-                items='Polo Gris XL', full_name='Prueba', ci='TEST', department='La Paz', phone='TEST'))
+                items='Polo Gris XL', full_name='Cliente Prueba', ci='TEST', department='La Paz', phone='TEST'))
         self.assertTrue(summary['ready_for_payment'])
         self.assertIn('Polo Gris XL', summary['summary_message'])
         self.assertNotIn('Henley', summary['summary_message'])

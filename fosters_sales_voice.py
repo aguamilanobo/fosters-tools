@@ -23,11 +23,29 @@ def selected_colors(value, product):
 
 
 def shipping_question(missing):
-    if missing == ['full_name']:
-        return "¿Me pasás tu nombre completo?"
-    if missing == ['ci']:
-        return "¿Me pasás tu CI?"
-    return "¿Me pasás tu nombre completo y CI?"
+    return "¿Me pasás tu nombre completo?"
+
+
+def has_full_name(value):
+    """Catch a missing/first-name-only field, without claiming identity verification."""
+    if not isinstance(value, str):
+        return False
+    if re.search(r'\d', value):
+        return False
+    words = re.findall(r"[^\W\d_]+(?:[-'’][^\W\d_]+)*", value, re.UNICODE)
+    meaningful = [w for w in words if clean(w) not in {'de', 'del', 'la', 'las', 'los', 'y', 'ci', 'dni', 'cedula', 'carnet'}]
+    return len(meaningful) >= 2 and all(len(w) > 1 for w in meaningful)
+
+
+def explicit_discount_request(value):
+    text = clean(value)
+    if (re.search(r'\bsin\s+(descuento|rebaja|oferta|promo)', text)
+            or re.search(r'\bno\s+(quiero|necesito|pedi|pido|ofrezcas|apliques|me\s+ofrezcas|me\s+hagas)\b.{0,20}\b(descuento|rebaja|oferta|promo)', text)
+            or re.search(r'\b(solo\s+(el\s+)?precio\s+normal|precio\s+de\s+lista)\b', text)):
+        return False
+    return bool(re.search(r'\b(descuentos?|rebajas?|promocion(?:es)?|promos?|ofertas?|combo|por\s+mayor)\b', text)
+                or re.search(r'\b(precio\s+(especial|mejor)|mejor\s+precio|haces\s+(un\s+)?precio|precio\s+por\s+(cantidad|mayor|\d+|dos|tres|cuatro|cinco))\b', text)
+                or re.search(r'\b(me\s+(bajas|rebajas)|a\s+cuanto\s+me\s+(dejas|dejarias))\b', text))
 
 
 def next_sales_question(context):
@@ -49,9 +67,8 @@ def next_sales_question(context):
         if not context.get('location_shared'):
             return 'ask_location', '¿Me pasás tu ubicación para coordinar el envío?'
     else:
-        missing = [field for field in ('full_name', 'ci') if not str(context.get(field) or '').strip()]
-        if missing:
-            return 'ask_name_ci', shipping_question(missing)
+        if not has_full_name(context.get('full_name')):
+            return 'ask_name_ci', shipping_question(['full_name'])
     return 'handoff', None
 
 

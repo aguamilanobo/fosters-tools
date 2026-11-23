@@ -47,7 +47,7 @@ class SalesFollowupTests(unittest.TestCase):
     def test_handoffs_have_no_question_or_sales_restart(self):
         for data in [dict(asks_for_human=True), dict(asks_for_payment=True), dict(has_complaint=True),
                      dict(product='henley', color='Negro', size='L', city='Santa Cruz', location_shared=True),
-                     dict(product='polo', color='Gris', size='M', city='La Paz', full_name='Prueba',ci='TEST')]:
+                     dict(product='polo', color='Gris', size='M', city='La Paz', full_name='Cliente Prueba',ci='TEST')]:
             r = self.decide(**data)
             self.assertEqual(r['next_action'],'handoff')
             self.assertFalse(r['must_end_with_question'])
@@ -63,9 +63,10 @@ class SalesFollowupTests(unittest.TestCase):
             self.assertTrue(r['must_end_with_question'])
             self.assertEqual(text.count('¿'),1)
 
-    def test_missing_only_ci_is_asked_without_repeating_name(self):
-        r = self.decide(product='henley', color='Negro', size='L', city='La Paz', full_name='Prueba')
-        self.assertEqual(r['message'],'¿Me pasás tu CI?')
+    def test_complete_name_hands_off_without_requiring_ci(self):
+        r = self.decide(product='henley', color='Negro', size='L', city='La Paz', full_name='Cliente Prueba')
+        self.assertEqual(r['next_action'],'handoff')
+        self.assertNotIn('?',r['message'])
 
     def test_no_image_color_is_invented_without_identified_color(self):
         r = self.decide(product='henley', message='¿De qué color es?', opening_sent=True)

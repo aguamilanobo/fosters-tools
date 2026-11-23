@@ -14,7 +14,8 @@ from urllib import request as urllib_request, error as urllib_error, parse as ur
 from sales_policy import router as sales_policy_router, location_response
 from fosters_channels import is_web_order, disabled_web_order
 from fosters_sales_voice import (HANDOFF_REPLY, LOCATION_REPLY as FOSTERS_LOCATION_REPLY,
-                                 selected_colors, shipping_question, sales_policy, is_entry_message)
+                                 selected_colors, shipping_question, sales_policy, is_entry_message,
+                                 has_full_name, explicit_discount_request)
 
 app = FastAPI(title="FOSTERS + aguaMILANO AI Tools")
 app.include_router(sales_policy_router)
@@ -258,11 +259,10 @@ def prepare_shipping(data: ShippingPrepRequest):
             return {"shipping_type":"santa_cruz","missing_fields":["location"],"next_step":"ask_location","handoff_required":False,"message":"¿Me pasás tu ubicación para coordinar el envío?"}
         return {"shipping_type":"santa_cruz","missing_fields":[],"next_step":"handoff_admin","handoff_required":True,"message":HANDOFF_REPLY}
     missing_fields = []
-    if not (data.full_name or "").strip(): missing_fields.append("full_name")
-    if not (data.ci or "").strip(): missing_fields.append("ci")
+    if not has_full_name(data.full_name): missing_fields.append("full_name")
     if missing_fields:
-        return {"shipping_type":"other_department","missing_fields":missing_fields,"next_step":"ask_full_name_and_ci","handoff_required":False,"message":shipping_question(missing_fields)}
-    return {"shipping_type":"other_department","missing_fields":[],"next_step":"handoff_admin","handoff_required":True,"message":HANDOFF_REPLY}
+        return {"shipping_type":"other_department","missing_fields":missing_fields,"next_step":"ask_full_name","handoff_required":False,"ci_optional":True,"message":shipping_question(missing_fields)}
+    return {"shipping_type":"other_department","missing_fields":[],"next_step":"handoff_admin","handoff_required":True,"ci_optional":True,"message":HANDOFF_REPLY}
 
 
 # -----------------------------------------------------------------------------
@@ -293,7 +293,6 @@ def fosters_payment_summary(data: FostersPaymentSummaryRequest):
     required = {
         "items": data.items,
         "full_name": data.full_name,
-        "ci": data.ci,
         "department": data.department,
         "phone": data.phone,
     }
@@ -301,6 +300,8 @@ def fosters_payment_summary(data: FostersPaymentSummaryRequest):
         key for key, value in required.items()
         if not value or not str(value).strip()
     ]
+    if not has_full_name(data.full_name) and 'full_name' not in missing_fields:
+        missing_fields.append('full_name')
 
     if missing_fields:
         return {
@@ -323,10 +324,13 @@ def fosters_payment_summary(data: FostersPaymentSummaryRequest):
         zone = str(data.zone_or_city).strip()
         destination = f"{destination} {zone}"
 
+    customer_line = str(data.full_name).strip()
+    if data.ci and data.ci.strip():
+        customer_line += " + CI " + data.ci.strip()
     lines = [
         "Pedido Confirmado:",
         items,
-        f"{str(data.full_name).strip()} + CI {str(data.ci).strip()}",
+        customer_line,
         destination,
     ]
 
@@ -1619,6 +1623,32 @@ def get_discount(quantity: int):
     return {"found":True,"quantity":quantity,"total_bs":offer["total"],"unit_price_bs":offer["unit_price"],"message":f"{quantity} prendas por {offer['total']} Bs"}
 
 
+@app.get("/fosters/discount")
+def get_fosters_discount(quantity: int = Query(..., ge=1), message: str = "",
+                         product: Optional[str] = None):
+    """Fosters opt-in guard; the shared calculator above stays unchanged."""
+    key = fosters_product_key(product) or fosters_product_key(message)
+    requested = explicit_discount_request(message)
+    price = FOSTERS_PRODUCTS[key]['price_bs'] if key else None
+    context = {"product": key, "message": message}
+    if not requested:
+        text = (f"{quantity} prendas suman {price * quantity} Bs." if quantity > 1
+                else f"La {'Henley' if key == 'henley' else 'Polo'} está a {price} Bs.") if key else ""
+        result = {"found": False, "quantity": quantity, "promotion_allowed": False,
+                  "discount_requested_explicitly": False, "show_discount_table": False,
+                  "reason": "explicit_discount_request_required",
+                  "regular_unit_price_bs": price,
+                  "regular_total_bs": price * quantity if price is not None else None}
+        if text:
+            result['message'] = text
+        return sales_policy(result, context)
+    quote = get_discount(quantity)
+    return sales_policy({**quote, "promotion_allowed": quote['found'],
+                         "discount_requested_explicitly": True, "show_discount_table": False,
+                         "reason": "explicit_discount_request",
+                         "message_hint": "Informar solo el total de la cantidad solicitada; nunca listar el tarifario completo."}, context)
+
+
 # -----------------------------------------------------------------------------
 # LEAD CLASSIFICATION
 # -----------------------------------------------------------------------------
@@ -1677,8 +1707,12 @@ class NextActionRequest(BaseModel):
 
 @app.post("/decide-next-action")
 def decide_next_action(data: NextActionRequest):
+    # The actual customer wording, not an unsolicited AI flag, authorizes a quote.
+    discount_requested = explicit_discount_request(data.message)
+    data = data.model_copy(update={"asks_for_discount": discount_requested})
     def policy(result):
-        return sales_policy(result, data)
+        return sales_policy({**result, "discount_requested_explicitly": discount_requested,
+                             "show_discount_table": False}, data)
 
     def respond(action, reason, text="", priority="normal", missing=None, **extra):
         result = {"next_action": action, "priority": priority,
@@ -1756,7 +1790,7 @@ def decide_next_action(data: NextActionRequest):
             return respond("ask_color", "missing_color", "¿Qué color buscás?", missing=["color"])
         if size not in FOSTERS_PRODUCTS[key]["sizes"]:
             return respond("ask_size", "missing_size", "¿Qué talle buscás?", missing=["size"])
-        chosen = {"product": key, "selected_colors": colors, "size": size}
+        chosen = {"product": key, "selected_colors": colors, "size": size, "ci_optional": True}
         if not data.city and not data.department:
             return respond("ask_destination", "order_ready_missing_destination", "¿De qué ciudad sos?",
                            priority="high", missing=["city_or_department"], **chosen)
@@ -1768,7 +1802,7 @@ def decide_next_action(data: NextActionRequest):
                                priority="high", missing=["location"], **chosen)
             return respond("handoff", "santa_cruz_shipping_ready", HANDOFF_REPLY,
                            priority="critical", **chosen)
-        missing = [name for name in ("full_name", "ci") if not (getattr(data, name) or "").strip()]
+        missing = [] if has_full_name(data.full_name) else ["full_name"]
         if missing:
             return respond("ask_name_ci", "other_department_missing_data", shipping_question(missing),
                            priority="high", missing=missing, **chosen)

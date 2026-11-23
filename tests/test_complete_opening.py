@@ -87,7 +87,7 @@ class CompleteOpeningTests(unittest.TestCase):
             self.assertNotIn('send_product_photos', result)
         self.assertEqual(self.decide(product='henley', message='Hola precio',
                                     asks_for_store_location=True)['next_action'], 'answer_store_location')
-        self.assertEqual(self.decide(product='henley', message='Hola precio',
+        self.assertEqual(self.decide(product='henley', message='Hola, ¿hay descuento?',
                                     asks_for_discount=True, quantity=2)['next_action'], 'get_discount')
         for message in ['Hola, hacen envíos a La Paz?', 'Hola quiero cambiar mi pedido']:
             self.assertNotIn('send_product_photos', self.decide(product='henley', message=message))

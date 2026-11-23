@@ -74,13 +74,14 @@ class SalesFlowTests(unittest.TestCase):
     def test_shipping_does_not_repeat_known_name(self):
         result = prepare_shipping(ShippingPrepRequest(city='La Paz',
                                   full_name='Cliente de prueba', order_confirmed=True))
-        self.assertEqual(result['missing_fields'], ['ci'])
+        self.assertEqual(result['missing_fields'], [])
+        self.assertTrue(result['handoff_required'])
         self.assertNotIn('nombre completo', result['message'])
 
     def test_known_quantity_one_does_not_loop(self):
-        result = decide_next_action(NextActionRequest(asks_for_discount=True, quantity=1))
+        result = decide_next_action(NextActionRequest(message="¿Hay descuento?", asks_for_discount=True, quantity=1))
         self.assertEqual(result['next_action'], 'get_discount')
-        result = decide_next_action(NextActionRequest(asks_for_discount=True, quantity=None))
+        result = decide_next_action(NextActionRequest(message="¿Hay descuento?", asks_for_discount=True, quantity=None))
         self.assertEqual(result['next_action'], 'ask_quantity_for_discount')
 
     def test_regular_price_matches_catalog_and_sync(self):

@@ -38,13 +38,13 @@ class ShortSalesTests(unittest.TestCase):
         self.assertEqual(self.decide(**base, city='Santa Cruz')['message'],
                          '¿Me pasás tu ubicación para coordinar el envío?')
         for shipping in [dict(city='Santa Cruz', location_shared=True),
-                         dict(city='La Paz', full_name='Prueba', ci='TEST')]:
+                         dict(city='La Paz', full_name='Cliente Prueba', ci='TEST')]:
             result = self.decide(**base, **shipping)
             self.assertEqual(result['next_action'], 'handoff')
             self.assertTrue(result['stop_after_handoff'])
             self.assertEqual(result['message'], 'Perfecto, querido. Enseguida te contacta alguien del equipo.')
             self.assertEqual(result['missing_fields'], [])
-        self.assertEqual(self.decide(**base, city='La Paz', full_name='Prueba')['message'], '¿Me pasás tu CI?')
+        self.assertEqual(self.decide(**base, city='La Paz', full_name='Cliente Prueba')['next_action'], 'handoff')
         self.assertEqual(self.decide(**base, city='La Paz', ci='TEST')['message'], '¿Me pasás tu nombre completo?')
 
     def test_followup_replies_are_one_short_paragraph(self):
@@ -76,7 +76,7 @@ class ShortSalesTests(unittest.TestCase):
             self.assertFalse(product['stock_check_required'])
             self.assertNotIn('Pancake', product['availability_note'])
         for data in [dict(city='Santa Cruz', location_shared=True),
-                     dict(city='La Paz', full_name='Prueba', ci='TEST')]:
+                     dict(city='La Paz', full_name='Cliente Prueba', ci='TEST')]:
             result = self.client.post('/prepare-shipping', json={'order_confirmed': True, **data}).json()
             self.assertTrue(result['handoff_required'])
             self.assertEqual(result['message'], 'Perfecto, querido. Enseguida te contacta alguien del equipo.')
