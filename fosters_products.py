@@ -38,7 +38,7 @@ PRODUCTS = {
     },
     "shorts": {
         "id": "shorts", "name": "Shorts Fosters", "price_bs": 250,
-        "material_label": None, "status": "active",
+        "material_label": "Lino y algodón", "status": "active",
         "colors": ["Crema", "Ocre", "Beige", "Verde claro", "Blanco", "Negro", "Celeste"],
         "sizes": SHORT_SIZES, "inventory_status": "unverified", "image_urls": {},
         "campaign_key": "shorts", "measurements_cm": SHORT_MEASUREMENTS,
@@ -164,10 +164,12 @@ def opening_copy(key, color_known=False, size_known=False):
     intro = (f"Hola querido, ¿cómo estás? Estas son las {label} de Fosters, a {price} Bs. "
              f"Tenemos M, L y XL, en {count} colores.")
     if key == "shorts":
-        intro = ("Hola querido, ¿cómo estás? Estos son los shorts de Fosters, a 250 Bs. "
-                 "Tenemos S, M, L y XL, en siete colores.")
+        intro = ("Hola querido, estos son los Shorts de lino y algodón. "
+                 "Tenemos en 7 colores en S M L XL, y cuestan 250bs cada uno.")
     question = ("¿Qué talle buscás?" if color_known else "¿Qué color buscás?" if size_known
                 else "¿Qué talle y color buscás?")
+    if key == "shorts" and not color_known and not size_known:
+        question = "Que talla y colores buscas?"
     return {"intro": intro, "question": question}
 
 

@@ -1,4 +1,4 @@
-# Publicación FOSTERS V16 / base V9 — 26/11/2026
+# Publicación FOSTERS V17 / base V10 — 26/11/2026
 
 Activos: Henley 300, Polo 280, shorts 250 Bs. No modificar aguaMILANO. Reemplazar
 texto maestro y fuentes activas anteriores; no cargar archivos de docs/archive.
@@ -11,12 +11,12 @@ fuentes de Drive y flujos de Botcake requieren aplicar estos archivos en el pane
 No afirmar que el plan de medios confirma entrega. Probar apertura completa con un
 contacto propio y estado pendiente por producto; no resetear clientes masivamente.
 
-Pendientes de datos del negocio: texto exacto de apertura anunciado y una regla de
-altura/peso para shorts, si existe en otra fuente. Se recuperaron únicamente las
-medidas/equivalencias M/L/XL de los shorts anteriores; no hay rangos validados por
-altura/peso ni medidas de S. La apertura provisional usa solo precio/tallas/colores
-confirmados; sin composición inventada. La recomendación no aplica pesos Henley a
-shorts y conserva talle elegido o guía de talle habitual como referencia.
+Apertura shorts confirmada por el negocio, también su material lino y algodón.
+Usar presentación exacta, siete fotos y luego su pregunta final. El texto maestro
+compacto deja margen para adjuntos; reemplazar solo texto, preservar los medios.
+Sigue pendiente una regla validada por altura/peso de shorts y medidas de S:
+se recuperó únicamente la guía anterior M/L/XL. No inventar tallas ni aplicar
+pesos Henley; conservar talle elegido o guía de talle habitual como referencia.
 
 Se mantienen preguntas de venta útiles, nombre completo prioritario y CI opcional,
 precio normal salvo petición explícita, apertura con fotos y derivación silenciosa.

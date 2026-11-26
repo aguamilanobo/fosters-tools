@@ -1,4 +1,4 @@
-# Integración FOSTERS V16 — Henley, Polo y shorts
+# Integración FOSTERS V17 — Henley, Polo y shorts
 
 ## Cambios de esta versión
 
@@ -15,10 +15,10 @@
 
 ## Aplicación en Botcake/Pancake
 
-1. Reemplazar texto maestro con BOTCAKE-INSTRUCCIONES.md V16, preservando los
+1. Reemplazar texto maestro con BOTCAKE-INSTRUCCIONES.md V17, preservando los
    bloques/adjuntos reales de Henley y Polo. Máximo 15.000 caracteres de texto.
-2. Reemplazar las seis fuentes anteriores por docs/knowledge V9 o una única base
-   consolidada V9, sin duplicar formatos. Desconectar versiones viejas y refrescar.
+2. Reemplazar las seis fuentes anteriores por docs/knowledge V10 o una única base
+   consolidada V10, sin duplicar formatos. Desconectar versiones viejas y refrescar.
 3. Agregar el valor shorts en campos/opciones que antes permitían solo henley/polo:
    fosters_producto y campos de propuesta del detector, condiciones del flujo,
    selectores/enums de product y asignaciones del resultado. Mapear propuesta a
@@ -34,9 +34,8 @@ remotos de Drive. La recepción de fotos requiere comprobar la acción real de B
 
 ## Apertura de shorts y adjuntos
 
-Texto provisional (pendiente del mensaje exacto anunciado por el negocio):
-> Hola querido, ¿cómo estás? Estos son los shorts de Fosters, a 250 Bs.
-> Tenemos S, M, L y XL, en siete colores.
+Texto confirmado por el negocio:
+> Hola querido, estos son los Shorts de lino y algodón. Tenemos en 7 colores en S M L XL, y cuestan 250bs cada uno.
 
 Ejecutar en ese mismo turno las siete fotos nuevas:
 
@@ -50,7 +49,7 @@ Ejecutar en ese mismo turno las siete fotos nuevas:
 | Negro | shorts_negro |
 | Celeste | shorts_celeste |
 
-Después de las fotos: “¿Qué talle y color buscás?”. Adaptar al dato que falte.
+Después de las siete fotos: “Que talla y colores buscas?”. Adaptar al dato que falte.
 Las claves son referencias para vincular adjuntos, no URLs/IDs ni nombres de archivos
 reales; filename=null y binding_required=true lo señalan. La API no almacena las fotos
 adjuntas en el chat ni realiza por sí sola su envío en Botcake.
@@ -84,8 +83,8 @@ con punto de medición no confirmado. NO hay rangos históricos por altura/peso 
 medidas S recuperados. product=shorts devuelve height_weight_rule_configured=false:
 sin talle habitual/equivalencia, recommended_size=null. Pedir talle habitual y usar
 guía como referencia; no usar la fórmula de Henley para inventar recomendación.
-Si el cliente ya eligió talle, respetarlo sin pedir altura/peso. Composición de los
-shorts no confirmada; no asumir lino por alias antiguos o copiar el material Polo.
+Si el cliente ya eligió talle, respetarlo sin pedir altura/peso. Composición de shorts confirmada: lino y algodón, sin porcentajes especificados.
+No copiar algodón texturizado de Polo.
 
 Descuentos: SOLO en la habilidad Fosters, URL GET
 https://fosters-tools.onrender.com/fosters/discount
@@ -133,3 +132,11 @@ FOSTERS-ADS-DETECTOR.md.
   shorts → sin tabla de camisas ni upsell antiguo.
 - API devuelve planes y sus pruebas no prueban entrega en WhatsApp. Confirmar
   recepción real y continuidad de IA en contacto propio de prueba.
+
+## V17 compacta
+
+El texto maestro se redujo desde 14.840 caracteres para dejar margen a adjuntos.
+Conservar los bloques de fotos existentes y las siete fotos nuevas al reemplazar
+el texto. No pegar este documento técnico en el prompt. La apertura shorts usa
+el mensaje exacto proporcionado, con la pregunta después de sus siete fotos.
+Las habilidades y campos de V16 no requieren cambios nuevos por esta actualización.

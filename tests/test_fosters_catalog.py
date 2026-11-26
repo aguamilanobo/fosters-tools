@@ -186,14 +186,15 @@ class HenleyHTTPTests(unittest.TestCase):
         self.assertEqual({p['id']: p['price_bs'] for p in catalog['products']},
                          {'henley': 300, 'polo': 280, 'shorts': 250})
         for key, price in [('henley', 300), ('polo', 280), ('shorts', 250)]:
+            price_text = '250bs' if key == 'shorts' else str(price) + ' Bs'
             for endpoint in ['/catalog', '/fosters/product']:
                 _, detail = self.request(endpoint + '?product=' + key)
                 self.assertEqual(detail['product']['price_bs'], price)
-                self.assertIn(str(price) + ' Bs', detail['suggested_reply'])
+                self.assertIn(price_text, detail['suggested_reply'])
             _, opening = self.request('/fosters/campaign-reply?product=' + key)
-            self.assertIn(str(price) + ' Bs', opening['suggested_reply'])
+            self.assertIn(price_text, opening['suggested_reply'])
             _, action = self.request('/decide-next-action', {'product': key, 'is_opening': True})
-            self.assertIn(str(price) + ' Bs', action['suggested_reply'])
+            self.assertIn(price_text, action['suggested_reply'])
         _, feed = self.request('/products')
         for entry in feed['data']:
             expected = {'fosters-henley': 300, 'fosters-polo': 280, 'fosters-shorts': 250}[entry['product']['id']]

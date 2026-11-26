@@ -92,7 +92,7 @@ def known_product_answer(context):
         return f"{label} está a {PRODUCTS[key]['price_bs']} Bs."
     if re.search(r'\b(material|composicion|tela)\b', text):
         return {'henley': 'Es 55% lino y 45% algodón.', 'polo': 'Es de algodón texturizado.',
-                'shorts': 'Todavía no tengo la composición confirmada.'}[key]
+                'shorts': 'Son de lino y algodón.'}[key]
     if re.search(r'\bcolores\b', text):
         names = [c.lower() for c in PRODUCTS[key]['colors']]
         return 'Viene en ' + ', '.join(names[:-1]) + ' y ' + names[-1] + '.'

@@ -56,9 +56,8 @@ class ShortsLaunchTests(unittest.TestCase):
             self.assertFalse(result['send_size_chart'])
             self.assertIsNone(result['size_chart'])
             self.assertEqual([s['type'] for s in result['delivery_steps']], ['text', 'product_photos', 'text'])
-            self.assertIn('S, M, L y XL', result['opening_intro'])
-            self.assertIn('250 Bs', result['opening_intro'])
-            self.assertEqual(result['delivery_steps'][-1]['text'], '¿Qué talle y color buscás?')
+            self.assertEqual(result['opening_intro'], 'Hola querido, estos son los Shorts de lino y algodón. Tenemos en 7 colores en S M L XL, y cuestan 250bs cada uno.')
+            self.assertEqual(result['delivery_steps'][-1]['text'], 'Que talla y colores buscas?')
             self.assertFalse(result['media_sent'])
 
     def test_bindings_and_explicit_resend_stay_product_specific(self):
@@ -95,7 +94,7 @@ class ShortsLaunchTests(unittest.TestCase):
         self.assertEqual(price['message'], 'Cada short está a 250 Bs. ¿Qué talle buscás?')
         material = self.decide(product='shorts', opening_sent=True, message='¿De qué material es?')
         self.assertNotIn('algodón texturizado', material['message'])
-        self.assertNotIn('lino', material['message'])
+        self.assertTrue(material['message'].startswith('Son de lino y algodón.'))
         self.assertTrue(material['message'].endswith('¿Qué talle y color buscás?'))
 
     def test_short_discounts_never_apply_the_shirt_table(self):
