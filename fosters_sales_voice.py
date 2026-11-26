@@ -1,7 +1,7 @@
 """Fosters-only sales wording and variant parsing; no inventory lookup."""
 import re
 
-from fosters_products import COLOR_ALIASES, PRODUCTS, clean, product_key
+from fosters_products import PRODUCTS, clean, product_key, color_aliases
 
 HANDOFF_REPLY = "Perfecto, querido. Enseguida te contacta alguien del equipo."
 LOCATION_REPLY = "Somos tienda online de Santa Cruz. Enviamos a domicilio y a todo Bolivia."
@@ -11,10 +11,11 @@ def selected_colors(value, product):
     if not value or product not in PRODUCTS:
         return []
     raw = clean(value)
-    parts = [raw] if raw in COLOR_ALIASES else re.split(r"\s*(?:[,;/+&]|\by\b)\s*", raw)
+    aliases = color_aliases(product)
+    parts = [raw] if raw in aliases else re.split(r"\s*(?:[,;/+&]|\by\b)\s*", raw)
     result = []
     for part in parts:
-        color = COLOR_ALIASES.get(part.strip())
+        color = aliases.get(part.strip())
         if color not in PRODUCTS[product]['colors']:
             return []
         if color not in result:
@@ -49,9 +50,9 @@ def explicit_discount_request(value):
 
 
 def next_sales_question(context):
-    key = product_key(context.get('product')) or product_key(context.get('message'))
+    key = product_key(context.get('message')) or product_key(context.get('product'))
     if key is None:
-        return 'ask_product', '¿Buscás Henley o Polo?'
+        return 'ask_product', '¿Buscás Henley, Polo o shorts?'
     colors = selected_colors(context.get('color'), key)
     size = str(context.get('size') or '').strip().upper()
     if not colors and size not in PRODUCTS[key]['sizes']:
@@ -74,21 +75,24 @@ def next_sales_question(context):
 
 def known_product_answer(context):
     """Only answer facts available in the supplied context, never guess image color."""
-    key = product_key(context.get('product')) or product_key(context.get('message'))
+    key = product_key(context.get('message')) or product_key(context.get('product'))
     if key is None:
         return ''
     text = clean(context.get('message'))
     colors = selected_colors(context.get('color'), key)
-    names_color = any(re.search(r'\b' + re.escape(alias) + r'\b', text) for alias in COLOR_ALIASES)
+    names_color = any(re.search(r'\b' + re.escape(alias) + r'\b', text) for alias in color_aliases(key))
     color_question = (re.search(r'\b(que color|cual es el color|que tono)\b', text)
                       or re.search(r'\bes\b', text) and '?' in text and names_color)
     if len(colors) == 1 and color_question:
         return 'Es ' + colors[0].lower() + '.'
     if re.search(r'\b(precio|precios|valor)\b', text) or re.search(r'\bcuanto\b.*\b(cuesta|cuestan|sale|vale)\b', text):
+        if key == 'shorts':
+            return 'Cada short está a 250 Bs.'
         label = 'La Henley' if key == 'henley' else 'La Polo'
         return f"{label} está a {PRODUCTS[key]['price_bs']} Bs."
     if re.search(r'\b(material|composicion|tela)\b', text):
-        return 'Es 55% lino y 45% algodón.' if key == 'henley' else 'Es de algodón texturizado.'
+        return {'henley': 'Es 55% lino y 45% algodón.', 'polo': 'Es de algodón texturizado.',
+                'shorts': 'Todavía no tengo la composición confirmada.'}[key]
     if re.search(r'\bcolores\b', text):
         names = [c.lower() for c in PRODUCTS[key]['colors']]
         return 'Viene en ' + ', '.join(names[:-1]) + ' y ' + names[-1] + '.'
@@ -108,12 +112,13 @@ def sales_policy(result, context=None):
                 'must_end_with_question': True, 'next_question': result['opening_question'],
                 'follow_up_action': 'ask_variant'}
     action = result.get('next_action')
-    fixed = {'ask_product': '¿Buscás Henley o Polo?', 'ask_color': '¿Qué color buscás?',
+    fixed = {'ask_product': '¿Buscás Henley, Polo o shorts?', 'ask_color': '¿Qué color buscás?',
              'ask_size': '¿Qué talle buscás?', 'ask_destination': '¿De qué ciudad sos?',
              'ask_location': '¿Me pasás tu ubicación para coordinar el envío?',
              'ask_name_ci': shipping_question(result.get('missing_fields', [])),
              'ask_quantity_for_discount': '¿Cuántas prendas querés llevar?',
-             'recommend_size': '¿Cuánto medís y cuánto pesás?'}
+             'recommend_size': '¿Cuánto medís y cuánto pesás?',
+             'ask_usual_short_size': '¿Qué talle usás normalmente en shorts?'}
     follow_action, question = ((action, fixed[action]) if action in fixed else next_sales_question(context))
     policy = {**result, 'stock_check_required': False, 'fulfillment_model': 'dropshipping',
               'response_style': 'one_short_paragraph', 'max_response_words': 25,
@@ -162,4 +167,4 @@ def is_entry_message(value):
         return False
     return bool(re.search(r'\b(hola|buenas|buenos|precio|precios|valor|info|informacion|detalles|interesado|interesada|interesa)\b', value)
                 or re.search(r'\bcuanto\b.*\b(cuesta|cuestan|sale|salen|vale|valen)\b', value)
-                or (re.search(r'\bquiero\b', value) and re.search(r'\b(henleys?|polos?)\b', value)))
+                or (re.search(r'\bquiero\b', value) and re.search(r'\b(henleys?|polos?|shorts?|bermudas?)\b', value)))

@@ -9,6 +9,7 @@ from urllib import error, parse, request
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
+from fosters_products import named_products
 
 
 class AdSourceRequest(BaseModel):
@@ -16,9 +17,7 @@ class AdSourceRequest(BaseModel):
 
 
 def name_products(value):
-    return {key for key, pattern in (("henley", r"\bhenleys?\b"),
-                                     ("polo", r"\bpolos?\b"))
-            if re.search(pattern, str(value or ""), re.IGNORECASE)}
+    return named_products(value)
 
 
 def fallback(reason):

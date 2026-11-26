@@ -6,6 +6,16 @@ import unicodedata
 
 router = APIRouter()
 SIZES = ["M", "L", "XL"]
+SHORT_SIZES = ["S", "M", "L", "XL"]
+SHORT_MEASUREMENTS = {
+    "M": {"numeric_equivalent": "36 / 38", "length": 47, "width": 33},
+    "L": {"numeric_equivalent": "40 / 42", "length": 48, "width": 35},
+    "XL": {"numeric_equivalent": "44 / 46", "length": 49, "width": 38},
+}
+PRODUCT_PATTERNS = {
+    "henley": r"\bhenleys?\b", "polo": r"\bpolos?\b",
+    "shorts": r"\b(shorts?|bermudas?|pantalon(?:es)? cortos?)\b",
+}
 PRODUCTS = {
     "henley": {
         "id": "henley", "name": "Henley Fosters", "price_bs": 300,
@@ -26,6 +36,16 @@ PRODUCTS = {
         "availability_note": "Venta por dropshipping: continuar al envío sin consulta previa de inventario.",
         "stock_check_required": False, "fulfillment_model": "dropshipping",
     },
+    "shorts": {
+        "id": "shorts", "name": "Shorts Fosters", "price_bs": 250,
+        "material_label": None, "status": "active",
+        "colors": ["Crema", "Ocre", "Beige", "Verde claro", "Blanco", "Negro", "Celeste"],
+        "sizes": SHORT_SIZES, "inventory_status": "unverified", "image_urls": {},
+        "campaign_key": "shorts", "measurements_cm": SHORT_MEASUREMENTS,
+        "measurement_note": "Referencias recuperadas de los shorts anteriores por indicación del negocio. Sin medidas confirmadas de S ni regla validada por altura/peso. Ancho plano: punto de medición no especificado; no llamarlo cintura o cadera.",
+        "stock_check_required": False, "fulfillment_model": "dropshipping",
+        "availability_note": "Venta por dropshipping: continuar al envío sin consulta previa de inventario.",
+    },
 }
 COLOR_ALIASES = {
     "negra": "Negro", "negro": "Negro", "blanca": "Blanco", "blanco": "Blanco",
@@ -45,24 +65,39 @@ def clean(value):
 
 
 def contains_retired_product(value):
-    # Block legacy IDs, natural-language requests and mixed orders too.
-    return bool(re.search(r"short|bermuda|pantalon", clean(value)))
+    value = clean(value).replace("_", " ").replace("-", " ")
+    return bool(re.search(r"\bpantalon(?:es)?\b(?!\s+cortos?\b)", value))
+
+
+def named_products(text):
+    value = clean(text).replace("_", " ").replace("-", " ")
+    return {key for key, pattern in PRODUCT_PATTERNS.items() if re.search(pattern, value)}
+
+
+def color_aliases(product):
+    aliases = dict(COLOR_ALIASES)
+    if product == "shorts":
+        aliases.update({"crema": "Crema", "ocre": "Ocre", "verde": "Verde claro",
+                        "verde claro": "Verde claro", "verde clara": "Verde claro"})
+    return aliases
+
+
+def normalize_color(value, product):
+    return color_aliases(product).get(clean(value))
 
 
 def product_key(text):
     value = clean(text).replace("_", " ").replace("-", " ")
     if contains_retired_product(value):
         return None
-    matches = [key for key, pattern in (("henley", r"\bhenleys?\b"),
-                                       ("polo", r"\bpolos?\b"))
-               if re.search(pattern, value)]
-    return matches[0] if len(matches) == 1 else None
+    matches = named_products(value)
+    return next(iter(matches)) if len(matches) == 1 else None
 
 
 def needs_product_choice(text):
     value = clean(text)
     return (not value or value in {"general", "fosters", "camisa", "camisas"}
-            or bool(re.search(r"\bhenleys?\b", value) and re.search(r"\bpolos?\b", value)))
+            or len(named_products(value)) > 1)
 
 
 def general_reply():
@@ -71,7 +106,7 @@ def general_reply():
         "status": "active", "available_products": list(PRODUCTS),
         "missing_fields": ["product"], "should_handoff": False,
         "send_product_photos": False, "photo_attachments": [], "photo_count": 0,
-        "suggested_reply": "Hola querido, tenemos Henley de lino y Polo de algodón texturizado. ¿Cuál buscás?",
+        "suggested_reply": "Hola querido, tenemos Henley de lino, Polo de algodón texturizado y shorts. ¿Cuál buscás?",
     }
 
 
@@ -80,8 +115,8 @@ def unavailable_product():
         "found": False, "reason": "product_not_offered", "available_products": list(PRODUCTS),
         "next_action": "answer_product_unavailable", "should_handoff": False,
         "send_product_photos": False, "should_offer": False,
-        "message": "Tenemos Henley de lino y Polo de algodón texturizado. ¿Cuál buscás?",
-        "message_hint": "Tenemos Henley de lino y Polo de algodón texturizado. ¿Cuál buscás?",
+        "message": "Tenemos Henley, Polo y shorts. ¿Cuál buscás?",
+        "message_hint": "Tenemos Henley, Polo y shorts. ¿Cuál buscás?",
     }
 
 
@@ -89,7 +124,7 @@ def media_plan(color=None, product="henley"):
     key = product_key(product)
     if key is None:
         return general_reply() if needs_product_choice(product) else unavailable_product()
-    selected = COLOR_ALIASES.get(clean(color)) if color else None
+    selected = normalize_color(color, key) if color else None
     if color and selected not in PRODUCTS[key]["colors"]:
         return {"send_product_photos": False, "photo_attachments": [], "photo_count": 0}
     colors = [selected] if selected else PRODUCTS[key]["colors"]
@@ -98,9 +133,9 @@ def media_plan(color=None, product="henley"):
         "photo_attachments": [{"color": c, "filename": PHOTO_ATTACHMENTS[c],
                                "attachment_key": "henley_" + clean(c)} if key == "henley" else
                               {"color": c, "filename": None,
-                               "attachment_key": "polo_" + clean(c),
+                               "attachment_key": key + "_" + clean(c).replace(" ", "_"),
                                "binding_required": True} for c in colors],
-        "media_bindings_required": key == "polo",
+        "media_bindings_required": key != "henley",
         "photo_count": len(colors), "media_delivery": "botcake_flow_required", "media_sent": False,
         "message_hint": "Ejecutar el envío de los adjuntos originales indicados en Botcake; no limitarse a nombrar los colores. No afirmar envío hasta que la acción finalice.",
     }
@@ -111,6 +146,8 @@ def card(key):
     p["colors"] = list(p["colors"])
     p["sizes"] = list(p["sizes"])
     p["image_urls"] = dict(p["image_urls"])
+    if "measurements_cm" in p:
+        p["measurements_cm"] = {s: dict(v) for s, v in p["measurements_cm"].items()}
     p["photo_attachments"] = media_plan(product=key)["photo_attachments"]
     return p
 
@@ -126,6 +163,9 @@ def opening_copy(key, color_known=False, size_known=False):
     count = "cinco" if key == "henley" else "seis"
     intro = (f"Hola querido, ¿cómo estás? Estas son las {label} de Fosters, a {price} Bs. "
              f"Tenemos M, L y XL, en {count} colores.")
+    if key == "shorts":
+        intro = ("Hola querido, ¿cómo estás? Estos son los shorts de Fosters, a 250 Bs. "
+                 "Tenemos S, M, L y XL, en siete colores.")
     question = ("¿Qué talle buscás?" if color_known else "¿Qué color buscás?" if size_known
                 else "¿Qué talle y color buscás?")
     return {"intro": intro, "question": question}
@@ -147,7 +187,7 @@ def product(product: Optional[str] = None, color: Optional[str] = None):
         return unavailable_product()
     p = card(key)
     if color:
-        selected = COLOR_ALIASES.get(clean(color))
+        selected = normalize_color(color, key)
         if selected not in p["colors"]:
             return {"found": False, "reason": "color_not_offered", "product_id": key,
                     "available_colors": p["colors"], "send_product_photos": False,
@@ -173,7 +213,13 @@ def campaign_reply(product: Optional[str] = None):
 def product_opening(key, color_known=False, size_known=False):
     plan = media_plan(product=key)
     copy = opening_copy(key, color_known, size_known)
-    chart = {"attachment_key": "fosters_size_chart", "binding_required": True}
+    # The existing chart belongs to shirts, not to the new shorts.
+    chart = {"attachment_key": "fosters_size_chart", "binding_required": True} if key != "shorts" else None
+    steps = [{"type": "text", "text": copy["intro"]},
+             {"type": "product_photos", "attachments": plan["photo_attachments"]}]
+    if chart:
+        steps.append({"type": "size_chart", **chart})
+    steps.append({"type": "text", "text": copy["question"]})
     return {
         **plan, "campaign_key": key, "product_id": key, "status": "active",
         "suggested_reply": copy["intro"] + " " + copy["question"],
@@ -181,15 +227,10 @@ def product_opening(key, color_known=False, size_known=False):
         "opening_required": True, "text_only_allowed": False,
         "opening_complete_requires_media": True,
         "response_style": "complete_product_opening", "max_response_words": None,
-        "required_media_count": plan["photo_count"] + 1,
-        "delivery_steps": [
-            {"type": "text", "text": copy["intro"]},
-            {"type": "product_photos", "attachments": plan["photo_attachments"]},
-            {"type": "size_chart", **chart},
-            {"type": "text", "text": copy["question"]},
-        ],
+        "required_media_count": plan["photo_count"] + int(chart is not None),
+        "delivery_steps": steps,
         "media_configuration_status": "not_observed_by_backend",
-        "send_size_chart": True,
+        "send_size_chart": chart is not None,
         "size_chart": chart,
-        "note": "Ejecutar presentación, fotos, tabla y pregunta. Texto solo no completa la apertura. Vincular medios reales en Botcake.",
+        "note": "Ejecutar delivery_steps completos. Texto solo no completa la apertura. Vincular fotos reales en Botcake; no usar tabla de camisas para shorts.",
     }

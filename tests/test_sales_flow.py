@@ -23,7 +23,7 @@ class SalesFlowTests(unittest.TestCase):
                 self.assertEqual(result['missing_fields'], [])
         self.assertEqual(store_info()['message'], LOCATION_REPLY)
         result = decide_next_action(NextActionRequest(asks_for_store_location=True))
-        self.assertEqual(result['message'], 'Somos tienda online de Santa Cruz. Enviamos a domicilio y a todo Bolivia. ¿Buscás Henley o Polo?')
+        self.assertEqual(result['message'], 'Somos tienda online de Santa Cruz. Enviamos a domicilio y a todo Bolivia. ¿Buscás Henley, Polo o shorts?')
         self.assertTrue(result['stop_after_reply'])
 
     def test_human_payment_and_complaint_keep_priority(self):

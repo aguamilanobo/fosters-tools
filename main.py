@@ -28,8 +28,8 @@ from dispatch_ops import router as dispatch_ops_router
 app.include_router(dispatch_ops_router)
 from fosters_products import (router as fosters_products_router, PRODUCTS as FOSTERS_PRODUCTS,
                               product_key as fosters_product_key, unavailable_product,
-                              contains_retired_product, media_plan, needs_product_choice,
-                              general_reply, campaign_reply, product_opening, COLOR_ALIASES as FOSTERS_COLOR_ALIASES,
+                              contains_retired_product, media_plan, needs_product_choice, named_products,
+                              general_reply, campaign_reply, product_opening, normalize_color,
                               clean as clean_fosters)
 app.include_router(fosters_products_router)
 from fosters_ads_diagnostic import router as fosters_ads_router
@@ -46,7 +46,7 @@ async def retired_sales_routes(request: Request, call_next):
             "reason": "feature_removed", "should_offer": False, "accepted": False,
             "ready_for_total": False, "send_product_photos": False,
             "next_action": "continue_original_purchase", "user_fields_to_set": {},
-            "message_hint": "Continuar con la compra elegida de Henley o Polo; no ofrecer productos adicionales.",
+            "message_hint": "Continuar con la compra elegida de Henley, Polo o shorts; no ofrecer productos adicionales.",
         })
     return await call_next(request)
 
@@ -162,9 +162,25 @@ def recommend_size(
     weight_kg: float = Query(..., description="Peso del cliente en kg"),
     usual_size: str | None = Query(None, description="Talle habitual del cliente"),
     authorization: str | None = Header(None),
+    product: str | None = Query(None, description="henley, polo o shorts; omitir conserva la guía de camisas"),
 ):
     if authorization != f"Bearer {API_TOKEN}":
         raise HTTPException(status_code=401, detail="Unauthorized")
+
+    if fosters_product_key(product) == "shorts":
+        usual = (usual_size or "").strip().upper()
+        numeric = {"36": "M", "38": "M", "36/38": "M", "40": "L", "42": "L",
+                   "40/42": "L", "44": "XL", "46": "XL", "44/46": "XL"}
+        selected = usual if usual in FOSTERS_PRODUCTS['shorts']['sizes'] else numeric.get(usual.replace(" ", ""))
+        return {"product": "shorts", "recommended_size": selected,
+                "confidence": "reference_only" if selected else "insufficient_data",
+                "reason": "Guía anterior de shorts; no hay regla validada por altura/peso ni medidas de S. No usar rangos de Henley.",
+                "available_sizes": FOSTERS_PRODUCTS['shorts']['sizes'],
+                "measurements_cm": FOSTERS_PRODUCTS['shorts']['measurements_cm'],
+                "height_cm": height_cm, "weight_kg": weight_kg, "usual_size": usual_size,
+                "next_action": "continue_sales" if selected else "ask_usual_short_size",
+                "next_question": "¿Qué color buscás?" if selected else "¿Qué talle usás normalmente en shorts?",
+                "height_weight_rule_configured": False}
 
     if weight_kg < 65:
         recommended, confidence, reason = "M", "medium", "M es el talle más chico disponible actualmente."
@@ -211,7 +227,7 @@ def prepare_order(data: OrderPrepRequest):
         return {**unavailable_product(), "ready_to_order": False, "order_created": False,
                 "next_step": "product_not_offered", "missing_fields": []}
     quantity = data.quantity if data.quantity and data.quantity > 0 else 1
-    color = FOSTERS_COLOR_ALIASES.get(clean_fosters(data.color)) if data.color else None
+    color = normalize_color(data.color, key) if data.color else None
     size = data.size.strip().upper() if data.size else None
     missing_fields: List[str] = []
     if color not in FOSTERS_PRODUCTS[key]["colors"]: missing_fields.append("color")
@@ -314,7 +330,7 @@ def fosters_payment_summary(data: FostersPaymentSummaryRequest):
 
     items = str(data.items).strip()
     # Preserve the actual requested product; never force a Henley prefix.
-    if not any(term in items.lower() for term in ("henley", "polo")):
+    if not any(term in clean_fosters(items) for term in ("henley", "polo", "short", "bermuda", "pantalon corto")):
         return {**general_reply(), "ready_for_payment": False,
                 "should_send_summary": False, "summary_message": None,
                 "payment_status": "not_ready"}
@@ -1627,16 +1643,18 @@ def get_discount(quantity: int):
 def get_fosters_discount(quantity: int = Query(..., ge=1), message: str = "",
                          product: Optional[str] = None):
     """Fosters opt-in guard; the shared calculator above stays unchanged."""
-    key = fosters_product_key(product) or fosters_product_key(message)
+    key = (fosters_product_key(message) or fosters_product_key(product)) if len(named_products(message)) <= 1 else None
     requested = explicit_discount_request(message)
     price = FOSTERS_PRODUCTS[key]['price_bs'] if key else None
     context = {"product": key, "message": message}
-    if not requested:
+    if not requested or key not in ('henley', 'polo'):
         text = (f"{quantity} prendas suman {price * quantity} Bs." if quantity > 1
+                else "Cada short está a 250 Bs." if key == 'shorts'
                 else f"La {'Henley' if key == 'henley' else 'Polo'} está a {price} Bs.") if key else ""
         result = {"found": False, "quantity": quantity, "promotion_allowed": False,
-                  "discount_requested_explicitly": False, "show_discount_table": False,
-                  "reason": "explicit_discount_request_required",
+                  "discount_requested_explicitly": requested, "show_discount_table": False,
+                  "reason": ("explicit_discount_request_required" if not requested else
+                             "no_short_promotion_configured" if key == 'shorts' else "product_required"),
                   "regular_unit_price_bs": price,
                   "regular_total_bs": price * quantity if price is not None else None}
         if text:
@@ -1740,6 +1758,11 @@ def decide_next_action(data: NextActionRequest):
     if not data.product and contains_retired_product(data.message):
         return policy({**unavailable_product(), "priority": "normal", "missing_fields": []})
     if data.asks_for_size_help and not data.size:
+        if key == 'shorts':
+            return respond("ask_usual_short_size", "short_height_weight_rule_not_configured",
+                           "¿Qué talle usás normalmente en shorts?", priority="high",
+                           missing=["usual_size"], product=key,
+                           measurements_cm=FOSTERS_PRODUCTS[key]['measurements_cm'])
         return respond("recommend_size", "size_help_requested", "¿Cuánto medís y cuánto pesás?",
                        priority="high", missing=["height_cm", "weight_kg"])
 
