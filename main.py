@@ -785,12 +785,12 @@ def get_catalog(color: Optional[str] = None, product: Optional[str] = None):
 # -----------------------------------------------------------------------------
 
 def build_pancake_variations(product_id):
-    from fosters_products import PRODUCTS
+    from fosters_products import PRODUCTS, color_identifier
     p=PRODUCTS[product_id]
     result=[]
     for color in p["colors"]:
         for size in p["sizes"]:
-            variant_id=(product_id+"-"+color+"-"+size).lower().replace(" ","-")
+            variant_id=(product_id+"-"+color_identifier(color, product_id)+"-"+size).lower().replace(" ","-")
             result.append({"api_variation_id":variant_id,
              "fields":[{"name":"Color","value":color,"id":""},{"name":"Size","value":size,"id":""}],
              "images":[],"last_imported_price":p["price_bs"],"retail_price":p["price_bs"],

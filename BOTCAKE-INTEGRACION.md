@@ -1,9 +1,9 @@
-# Integración FOSTERS V17 — Henley, Polo y shorts
+# Integración FOSTERS V18 — Henley, Polo y shorts
 
 ## Cambios de esta versión
 
 - Tres productos activos: Henley 300 Bs (5 colores × M/L/XL), Polo 280 Bs
-  (6 colores × M/L/XL) y shorts 250 Bs (7 colores × S/M/L/XL).
+  (4 colores × M/L/XL) y shorts 250 Bs (7 colores × S/M/L/XL).
 - Feed GET /products: tres productos, shorts con 28 variantes. No verifica stock.
 - Identificador canónico nuevo: shorts. Alias short, bermuda(s), pantalón corto,
   shorts_lino y shorts-lino se normalizan a shorts. No recuperar variantes/precios
@@ -15,10 +15,10 @@
 
 ## Aplicación en Botcake/Pancake
 
-1. Reemplazar texto maestro con BOTCAKE-INSTRUCCIONES.md V17, preservando los
-   bloques/adjuntos reales de Henley y Polo. Máximo 15.000 caracteres de texto.
-2. Reemplazar las seis fuentes anteriores por docs/knowledge V10 o una única base
-   consolidada V10, sin duplicar formatos. Desconectar versiones viejas y refrescar.
+1. Reemplazar texto maestro con BOTCAKE-INSTRUCCIONES.md V18, preservando los
+   bloques de Henley/shorts; en Polo dejar únicamente Negro, Beige, Blanco y Azul marino. Máximo 15.000 caracteres de texto.
+2. Reemplazar las seis fuentes anteriores por docs/knowledge V11 o una única base
+   consolidada V11, sin duplicar formatos. Desconectar versiones viejas y refrescar.
 3. Agregar el valor shorts en campos/opciones que antes permitían solo henley/polo:
    fosters_producto y campos de propuesta del detector, condiciones del flujo,
    selectores/enums de product y asignaciones del resultado. Mapear propuesta a
@@ -57,7 +57,7 @@ adjuntas en el chat ni realiza por sí sola su envío en Botcake.
 GET /fosters/campaign-reply?product=shorts y POST /decide-next-action devuelven
 photo_count=7, required_media_count=7, send_size_chart=false, size_chart=null y pasos
 text → product_photos → text. No usar tabla de camisas para shorts, ni inventar una
-imagen de tabla nueva. Las aperturas Henley/Polo conservan 5/6 fotos más su tabla.
+imagen de tabla nueva. Las aperturas Henley/Polo conservan 5/4 fotos más su tabla.
 
 No mapear media_sent=false del plan a un estado permanente: el backend no observa
 la entrega. opening_sent=true solo tras la ejecución de los medios reales de ese
@@ -133,10 +133,28 @@ FOSTERS-ADS-DETECTOR.md.
 - API devuelve planes y sus pruebas no prueban entrega en WhatsApp. Confirmar
   recepción real y continuidad de IA en contacto propio de prueba.
 
-## V17 compacta
+## V18 compacta
 
 El texto maestro se redujo desde 14.840 caracteres para dejar margen a adjuntos.
-Conservar los bloques de fotos existentes y las siete fotos nuevas al reemplazar
-el texto. No pegar este documento técnico en el prompt. La apertura shorts usa
+Conservar fotos Henley/shorts; en Polo mantener solo las cuatro autorizadas al
+reemplazar el texto. No pegar este documento técnico en el prompt. La apertura shorts usa
 el mensaje exacto proporcionado, con la pregunta después de sus siete fotos.
-Las habilidades y campos de V16 no requieren cambios nuevos por esta actualización.
+Las rutas de habilidades se mantienen; actualizar solo las opciones de color Polo
+si el panel conserva listas fijas. No alterar colores de Henley/shorts.
+
+## Polo V18: solo cuatro colores
+
+Colores únicos: Negro, Beige, Blanco, Azul marino. Precio 280 Bs y tallas M/L/XL
+sin cambios. Catálogo/feed y preparación de pedido rechazan Celeste, Gris y sus
+alias Plomo/Gris claro para Polo. Apertura: cuatro fotos + tabla original = cinco
+medios requeridos. Quitar Celeste y Gris de los bloques multimedia, textos fijos,
+respuestas rápidas y condiciones de Polo; no quitarlos de otros productos.
+En el panel, reemplazar instrucciones y refrescar base V11 sin cargar versiones viejas.
+
+Azul, navy y azul marino se normalizan a Azul marino SOLO en Polo. La misma foto
+conserva attachment_key=polo_azul y los IDs de variantes polo-azul-m/l/xl, para no
+romper vínculos previos. Los campos de Color pasan a mostrar Azul marino.
+El feed publica 12 variantes Polo; Henley conserva 15 y shorts 28. La API no elimina
+por sí sola imágenes cargadas en Botcake ni variantes antiguas ya importadas en POS:
+si se usa ese catálogo remoto, actualizar la sincronización y desactivar solo las
+variantes Polo Celeste/Gris antiguas. No modificar inventario de otros productos.

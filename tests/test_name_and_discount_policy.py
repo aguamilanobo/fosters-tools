@@ -41,7 +41,7 @@ class NameAndDiscountPolicyTests(unittest.TestCase):
             self.assertTrue(has_full_name(name), name)
 
     def test_santa_cruz_still_only_requires_location(self):
-        r = self.decide(product='polo', color='Gris', size='L', city='Santa Cruz', location_shared=True)
+        r = self.decide(product='polo', color='Beige', size='L', city='Santa Cruz', location_shared=True)
         self.assertEqual(r['next_action'], 'handoff')
         self.assertEqual(r['missing_fields'], [])
 

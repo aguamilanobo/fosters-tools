@@ -13,7 +13,7 @@ class CompleteOpeningTests(unittest.TestCase):
         return r.json()
 
     def assert_complete_opening(self, result, product):
-        count = 5 if product == 'henley' else 6
+        count = 5 if product == 'henley' else 4
         self.assertEqual(result['next_action'], 'send_catalog')
         self.assertEqual(result['reason'], 'opening')
         self.assertTrue(result['opening_required'])

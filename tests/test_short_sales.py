@@ -26,8 +26,8 @@ class ShortSalesTests(unittest.TestCase):
             network.assert_not_called()
 
     def test_aliases_and_invalid_color_do_not_invent_variants(self):
-        result = self.decide(product='polo', color='plomo, beige claro', size='XL')
-        self.assertEqual(result['selected_colors'], ['Gris', 'Beige'])
+        result = self.decide(product='polo', color='navy, beige claro', size='XL')
+        self.assertEqual(result['selected_colors'], ['Azul marino', 'Beige'])
         invalid = self.decide(product='henley', color='azul y gris', size='M', wants_to_buy=True,
                               opening_sent=True)
         self.assertEqual(invalid['next_action'], 'ask_color')

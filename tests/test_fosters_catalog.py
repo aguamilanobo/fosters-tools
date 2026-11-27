@@ -25,7 +25,9 @@ class FostersCatalogTests(unittest.TestCase):
         self.assertEqual(sync['total'], 3)
         self.assertEqual(sync['data'][0]['product']['id'], 'fosters-henley')
         self.assertEqual(len(sync['data'][0]['product']['variations']), 15)
-        self.assertEqual(len(sync['data'][1]['product']['variations']), 18)
+        self.assertEqual(len(sync['data'][1]['product']['variations']), 12)
+        navy = [v for v in sync['data'][1]['product']['variations'] if v['fields'][0]['value'] == 'Azul marino']
+        self.assertEqual({v['api_variation_id'] for v in navy}, {'polo-azul-m', 'polo-azul-l', 'polo-azul-xl'})
 
     def test_retired_and_unknown_requests_do_not_become_henley(self):
         for value in ['pantalón largo', 'camisa-lino-brasilero', 'otro producto']:
@@ -166,20 +168,20 @@ class HenleyHTTPTests(unittest.TestCase):
 
     def test_three_openings_and_polo_order_over_http(self):
         for query, key, count in [('', 'general', 0), ('?product=henley', 'henley', 5),
-                                  ('?product=polo', 'polo', 6)]:
+                                  ('?product=polo', 'polo', 4)]:
             status, result = self.request('/fosters/campaign-reply' + query)
             self.assertEqual(status, 200)
             self.assertEqual(result['campaign_key'], key)
             self.assertEqual(result['photo_count'], count)
-        status, order = self.request('/prepare-order', {'product': 'polo', 'color': 'plomo',
+        status, order = self.request('/prepare-order', {'product': 'polo', 'color': 'navy',
                                                        'size': 'L', 'city': 'Santa Cruz'})
         self.assertEqual(status, 200)
         self.assertTrue(order['ready_to_order'])
-        self.assertEqual((order['product'], order['color']), ('polo', 'Gris'))
+        self.assertEqual((order['product'], order['color']), ('polo', 'Azul marino'))
         _, action = self.request('/decide-next-action', {'message': 'Hola quiero las polos', 'is_opening': True})
-        self.assertEqual(action['photo_count'], 6)
-        _, catalog = self.request('/catalog?product=polo&color=gris%20claro')
-        self.assertEqual(catalog['product']['selected_color'], 'Gris')
+        self.assertEqual(action['photo_count'], 4)
+        _, catalog = self.request('/catalog?product=polo&color=azul%20marino')
+        self.assertEqual(catalog['product']['selected_color'], 'Azul marino')
 
     def test_prices_agree_across_catalog_openings_and_pancake_feed(self):
         _, catalog = self.request('/fosters/products')

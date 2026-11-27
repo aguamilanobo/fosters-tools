@@ -30,7 +30,7 @@ PRODUCTS = {
     "polo": {
         "id": "polo", "name": "Polo Fosters", "price_bs": 280,
         "material_label": "Algodón texturizado", "status": "active",
-        "colors": ["Negro", "Blanco", "Azul", "Celeste", "Beige", "Gris"],
+        "colors": ["Negro", "Beige", "Blanco", "Azul marino"],
         "sizes": SIZES, "inventory_status": "unverified", "image_urls": {},
         "campaign_key": "polo",
         "availability_note": "Venta por dropshipping: continuar al envío sin consulta previa de inventario.",
@@ -76,6 +76,9 @@ def named_products(text):
 
 def color_aliases(product):
     aliases = dict(COLOR_ALIASES)
+    if product == "polo":
+        aliases = {alias: color for alias, color in aliases.items() if color not in {"Gris", "Celeste"}}
+        aliases.update({alias: "Azul marino" for alias in ("azul", "azul marino", "navy", "marino")})
     if product == "shorts":
         aliases.update({"crema": "Crema", "ocre": "Ocre", "verde": "Verde claro",
                         "verde claro": "Verde claro", "verde clara": "Verde claro"})
@@ -84,6 +87,11 @@ def color_aliases(product):
 
 def normalize_color(value, product):
     return color_aliases(product).get(clean(value))
+
+
+def color_identifier(color, product):
+    # Preserve the existing photo binding and variant IDs for the same navy Polo.
+    return "Azul" if product == "polo" and color == "Azul marino" else color
 
 
 def product_key(text):
@@ -133,7 +141,7 @@ def media_plan(color=None, product="henley"):
         "photo_attachments": [{"color": c, "filename": PHOTO_ATTACHMENTS[c],
                                "attachment_key": "henley_" + clean(c)} if key == "henley" else
                               {"color": c, "filename": None,
-                               "attachment_key": key + "_" + clean(c).replace(" ", "_"),
+                               "attachment_key": key + "_" + clean(color_identifier(c, key)).replace(" ", "_"),
                                "binding_required": True} for c in colors],
         "media_bindings_required": key != "henley",
         "photo_count": len(colors), "media_delivery": "botcake_flow_required", "media_sent": False,
@@ -160,7 +168,7 @@ def reply(key="henley"):
 def opening_copy(key, color_known=False, size_known=False):
     price = PRODUCTS[key]["price_bs"]
     label = "Henley de lino" if key == "henley" else "Polo de algodón texturizado"
-    count = "cinco" if key == "henley" else "seis"
+    count = "cinco" if key == "henley" else "cuatro"
     intro = (f"Hola querido, ¿cómo estás? Estas son las {label} de Fosters, a {price} Bs. "
              f"Tenemos M, L y XL, en {count} colores.")
     if key == "shorts":

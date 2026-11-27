@@ -31,7 +31,7 @@ class SalesFollowupTests(unittest.TestCase):
             self.assertIn(str(price)+' Bs.', r['message'])
             self.assertTrue(r['message'].endswith('¿Qué talle y color buscás?'))
             self.assertLessEqual(len(r['message'].split()),25)
-        r = self.decide(product='polo', color='Gris', message='¿De qué material es?', opening_sent=True)
+        r = self.decide(product='polo', color='Beige', message='¿De qué material es?', opening_sent=True)
         self.assertEqual(r['message'], 'Es de algodón texturizado. ¿Qué talle buscás?')
 
     def test_regular_selection_does_not_add_an_unasked_color_confirmation(self):
@@ -39,15 +39,15 @@ class SalesFollowupTests(unittest.TestCase):
         self.assertEqual(r['message'], '¿De qué ciudad sos?')
 
     def test_photo_requests_keep_the_media_and_add_the_next_question(self):
-        r = self.decide(product='polo', color='plomo', asks_for_photos=True, opening_sent=True)
+        r = self.decide(product='polo', color='navy', asks_for_photos=True, opening_sent=True)
         self.assertEqual(r['photo_count'],1)
-        self.assertEqual(r['photo_attachments'][0]['color'],'Gris')
+        self.assertEqual(r['photo_attachments'][0]['color'],'Azul marino')
         self.assertEqual(r['message'],'¿Qué talle buscás?')
 
     def test_handoffs_have_no_question_or_sales_restart(self):
         for data in [dict(asks_for_human=True), dict(asks_for_payment=True), dict(has_complaint=True),
                      dict(product='henley', color='Negro', size='L', city='Santa Cruz', location_shared=True),
-                     dict(product='polo', color='Gris', size='M', city='La Paz', full_name='Cliente Prueba',ci='TEST')]:
+                     dict(product='polo', color='Beige', size='M', city='La Paz', full_name='Cliente Prueba',ci='TEST')]:
             r = self.decide(**data)
             self.assertEqual(r['next_action'],'handoff')
             self.assertFalse(r['must_end_with_question'])
@@ -79,6 +79,6 @@ class SalesFollowupTests(unittest.TestCase):
         self.assertEqual(r['next_question'],'¿Qué talle buscás?')
         self.assertTrue(r['must_end_with_question'])
         opening = self.decide(product='polo', message='Hola, precio?')
-        self.assertEqual(opening['required_media_count'],7)
+        self.assertEqual(opening['required_media_count'],5)
         self.assertEqual(opening['delivery_steps'][-1]['text'],opening['next_question'])
         self.assertEqual(opening['response_style'],'complete_product_opening')

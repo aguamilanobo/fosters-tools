@@ -7,14 +7,26 @@ from main import (NextActionRequest, decide_next_action, OrderPrepRequest, prepa
 
 
 class PoloAndChannelTests(unittest.TestCase):
-    def test_polo_catalog_and_plomo_alias(self):
-        p = product(product='polo', color='plomo')['product']
-        self.assertEqual(p['selected_color'], 'Gris')
+    def test_polo_catalog_has_only_four_colors_and_navy_alias(self):
+        p = product(product='polo', color='navy')['product']
+        self.assertEqual(p['selected_color'], 'Azul marino')
         self.assertEqual(p['sizes'], ['M', 'L', 'XL'])
         self.assertEqual(p['price_bs'], 280)
-        self.assertEqual(len(p['colors']), 6)
+        self.assertEqual(p['colors'], ['Negro', 'Beige', 'Blanco', 'Azul marino'])
         self.assertEqual(p['material_label'], 'Algodón texturizado')
         self.assertFalse(product(product='henley', color='plomo')['found'])
+        for retired in ['Gris', 'plomo', 'gris claro', 'Celeste']:
+            self.assertFalse(product(product='polo', color=retired)['found'])
+            self.assertFalse(media_plan(retired, product='polo')['send_product_photos'])
+            order = prepare_order(OrderPrepRequest(product='polo', color=retired, size='L', city='Santa Cruz'))
+            self.assertFalse(order['ready_to_order'])
+            self.assertIn('color', order['missing_fields'])
+            decision = decide_next_action(NextActionRequest(product='polo', color=retired, size='L',
+                                                           wants_to_buy=True, opening_sent=True))
+            self.assertEqual(decision['next_action'], 'ask_color')
+            self.assertEqual(decision['available_colors'], p['colors'])
+        answer = decide_next_action(NextActionRequest(product='polo', message='¿Qué colores tienen?', opening_sent=True))
+        self.assertEqual(answer['message'], 'Viene en negro, beige, blanco y azul marino. ¿Qué talle y color buscás?')
 
     def test_general_opening_does_not_choose_or_send_product(self):
         for result in [campaign_reply(), decide_next_action(NextActionRequest(is_opening=True)),
@@ -27,8 +39,8 @@ class PoloAndChannelTests(unittest.TestCase):
             self.assertIn('Polo de algodón texturizado', result['suggested_reply'])
 
     def test_ad_messages_select_correct_opening(self):
-        for text, key, count in [('Hola estoy interesado en las polos', 'polo', 6),
-                                 ('Hola, quiero una Polo de algodón texturizado', 'polo', 6),
+        for text, key, count in [('Hola estoy interesado en las polos', 'polo', 4),
+                                 ('Hola, quiero una Polo de algodón texturizado', 'polo', 4),
                                  ('Estoy interesado en la Henley', 'henley', 5)]:
             with self.subTest(text=text):
                 result = decide_next_action(NextActionRequest(message=text, is_opening=True))
@@ -42,18 +54,18 @@ class PoloAndChannelTests(unittest.TestCase):
 
     def test_polo_media_is_separate_and_needs_real_bindings(self):
         plan = media_plan(product='polo')
-        self.assertEqual(len({p['attachment_key'] for p in plan['photo_attachments']}), 6)
+        self.assertEqual(len({p['attachment_key'] for p in plan['photo_attachments']}), 4)
         self.assertTrue(plan['media_bindings_required'])
         self.assertTrue(all(p['filename'] is None for p in plan['photo_attachments']))
-        gray = media_plan('plomo', product='polo')
-        self.assertEqual(gray['photo_count'], 1)
-        self.assertEqual(gray['color'], 'Gris')
-        self.assertEqual(gray['photo_attachments'][0]['attachment_key'], 'polo_gris')
+        navy = media_plan('navy', product='polo')
+        self.assertEqual(navy['photo_count'], 1)
+        self.assertEqual(navy['color'], 'Azul marino')
+        self.assertEqual(navy['photo_attachments'][0]['attachment_key'], 'polo_azul')
 
     def test_polo_order_keeps_product_and_normalizes_variant(self):
-        order = prepare_order(OrderPrepRequest(product='polos', color='plomo', size='xl', city='Santa Cruz'))
+        order = prepare_order(OrderPrepRequest(product='polos', color='navy', size='xl', city='Santa Cruz'))
         self.assertTrue(order['ready_to_order'])
-        self.assertEqual((order['product'], order['color'], order['size']), ('polo', 'Gris', 'XL'))
+        self.assertEqual((order['product'], order['color'], order['size']), ('polo', 'Azul marino', 'XL'))
         self.assertFalse(order['order_created'])
         invalid = prepare_order(OrderPrepRequest(product='henley', color='gris', size='S', city='La Paz'))
         self.assertFalse(invalid['ready_to_order'])
@@ -99,7 +111,7 @@ class PoloAndChannelTests(unittest.TestCase):
     def test_polo_summary_never_becomes_henley(self):
         with patch.dict('os.environ', {'PRINTER_TELEGRAM_BOT_TOKEN': '', 'PRINTER_TELEGRAM_CHAT_ID': ''}):
             summary = fosters_payment_summary(FostersPaymentSummaryRequest(
-                items='Polo Gris XL', full_name='Cliente Prueba', ci='TEST', department='La Paz', phone='TEST'))
+                items='Polo Beige XL', full_name='Cliente Prueba', ci='TEST', department='La Paz', phone='TEST'))
         self.assertTrue(summary['ready_for_payment'])
-        self.assertIn('Polo Gris XL', summary['summary_message'])
+        self.assertIn('Polo Beige XL', summary['summary_message'])
         self.assertNotIn('Henley', summary['summary_message'])

@@ -1,8 +1,8 @@
-# Publicación FOSTERS V17 / base V10 — 26/11/2026
+# Publicación FOSTERS V18 / base V11 — 26/11/2026
 
 Activos: Henley 300, Polo 280, shorts 250 Bs. No modificar aguaMILANO. Reemplazar
 texto maestro y fuentes activas anteriores; no cargar archivos de docs/archive.
-Conservar adjuntos originales Henley/Polo y agregar siete fotos nuevas de shorts,
+Conservar adjuntos Henley/shorts; en Polo dejar solo Negro, Beige, Blanco y Azul marino,
 con Crema y Beige separados. No reutilizar fotos Perla antiguas ni la tabla de
 camisas en shorts. Los archivos Word/TXT se entregan individualmente, sin ZIP.
 
@@ -27,3 +27,5 @@ Crema/Beige distintos, S válido, anuncio shorts sin IDs manuales, normalizació
 alias, envío→nombre→derivación, precios normales/descuentos y guía separada. Confirmar
 además recepción de imágenes y continuidad de IA en WhatsApp: no se verifican desde
 la suite del backend.
+
+Polo V18: quitar Celeste/Gris y toda oferta de esos colores SOLO en Polo. Apertura de cuatro fotos más tabla, 12 variantes en feed. Precio y tallas sin cambios. En los bloques nativos y las fuentes remotas aplicar el cambio; el despliegue de Git no edita el panel. El azul marino conserva su vínculo de foto polo_azul.
