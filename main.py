@@ -46,7 +46,7 @@ async def retired_sales_routes(request: Request, call_next):
             "reason": "feature_removed", "should_offer": False, "accepted": False,
             "ready_for_total": False, "send_product_photos": False,
             "next_action": "continue_original_purchase", "user_fields_to_set": {},
-            "message_hint": "Continuar con la compra elegida de Henley, Polo o shorts; no ofrecer productos adicionales.",
+            "message_hint": "Continuar con la compra elegida de Henley, Polo, shorts o pantalón; no ofrecer productos adicionales.",
         })
     return await call_next(request)
 
@@ -162,10 +162,23 @@ def recommend_size(
     weight_kg: float = Query(..., description="Peso del cliente en kg"),
     usual_size: str | None = Query(None, description="Talle habitual del cliente"),
     authorization: str | None = Header(None),
-    product: str | None = Query(None, description="henley, polo o shorts; omitir conserva la guía de camisas"),
+    product: str | None = Query(None, description="henley, polo, shorts o pantalon; omitir conserva la guía de camisas"),
 ):
     if authorization != f"Bearer {API_TOKEN}":
         raise HTTPException(status_code=401, detail="Unauthorized")
+
+    if fosters_product_key(product) == "pantalon":
+        usual = (usual_size or "").strip().upper()
+        selected = usual if usual in FOSTERS_PRODUCTS['pantalon']['sizes'] else None
+        return {"product": "pantalon", "recommended_size": selected,
+                "confidence": "customer_selected" if selected else "insufficient_data",
+                "reason": FOSTERS_PRODUCTS['pantalon']['measurement_note'],
+                "available_sizes": FOSTERS_PRODUCTS['pantalon']['sizes'],
+                "measurements_cm": FOSTERS_PRODUCTS['pantalon']['measurements_cm'],
+                "height_cm": height_cm, "weight_kg": weight_kg, "usual_size": usual_size,
+                "next_action": "continue_sales" if selected else "ask_usual_pants_size",
+                "next_question": "¿Qué color buscás?" if selected else "¿Qué talle usás normalmente en pantalón?",
+                "height_weight_rule_configured": False}
 
     if fosters_product_key(product) == "shorts":
         usual = (usual_size or "").strip().upper()
@@ -330,7 +343,7 @@ def fosters_payment_summary(data: FostersPaymentSummaryRequest):
 
     items = str(data.items).strip()
     # Preserve the actual requested product; never force a Henley prefix.
-    if not any(term in clean_fosters(items) for term in ("henley", "polo", "short", "bermuda", "pantalon corto")):
+    if not named_products(items):
         return {**general_reply(), "ready_for_payment": False,
                 "should_send_summary": False, "summary_message": None,
                 "payment_status": "not_ready"}
@@ -1650,11 +1663,13 @@ def get_fosters_discount(quantity: int = Query(..., ge=1), message: str = "",
     if not requested or key not in ('henley', 'polo'):
         text = (f"{quantity} prendas suman {price * quantity} Bs." if quantity > 1
                 else "Cada short está a 250 Bs." if key == 'shorts'
+                else "Cada pantalón está a 300 Bs." if key == 'pantalon'
                 else f"La {'Henley' if key == 'henley' else 'Polo'} está a {price} Bs.") if key else ""
         result = {"found": False, "quantity": quantity, "promotion_allowed": False,
                   "discount_requested_explicitly": requested, "show_discount_table": False,
                   "reason": ("explicit_discount_request_required" if not requested else
-                             "no_short_promotion_configured" if key == 'shorts' else "product_required"),
+                             "no_short_promotion_configured" if key == 'shorts' else
+                             "no_pants_promotion_configured" if key == 'pantalon' else "product_required"),
                   "regular_unit_price_bs": price,
                   "regular_total_bs": price * quantity if price is not None else None}
         if text:
@@ -1758,6 +1773,12 @@ def decide_next_action(data: NextActionRequest):
     if not data.product and contains_retired_product(data.message):
         return policy({**unavailable_product(), "priority": "normal", "missing_fields": []})
     if data.asks_for_size_help and not data.size:
+        if key == 'pantalon':
+            return respond("ask_usual_pants_size", "pants_height_weight_rule_not_configured",
+                           "¿Qué talle usás normalmente en pantalón?", priority="high",
+                           missing=["usual_size"], product=key,
+                           measurements_cm=FOSTERS_PRODUCTS[key]['measurements_cm'],
+                           measurement_note=FOSTERS_PRODUCTS[key]['measurement_note'])
         if key == 'shorts':
             return respond("ask_usual_short_size", "short_height_weight_rule_not_configured",
                            "¿Qué talle usás normalmente en shorts?", priority="high",

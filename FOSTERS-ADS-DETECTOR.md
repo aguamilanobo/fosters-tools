@@ -27,11 +27,12 @@ la URL. Se mantiene la verificación TLS y se rechazan redirecciones.
 
 ## Convención de nombres
 
-Incluir `HENLEY`, `POLO` o `SHORTS`/`BERMUDAS` en el nombre del anuncio o campaña. Ejemplos:
+Incluir `HENLEY`, `POLO` o `SHORTS`/`BERMUDAS` o `PANTALÓN`/`PANTALONES` en el nombre del anuncio o campaña. Ejemplos:
 
 - `FOSTERS | HENLEY | Noviembre`
 - `FOSTERS | POLO | Video 01`
 - `FOSTERS | SHORTS | Siete colores`
+- `FOSTERS | PANTALONES | Diciembre`
 
 Si el anuncio usa un nombre genérico pero la campaña identifica el producto,
 se puede resolver por campaña. Si aparecen varios productos, incluso en nombres
@@ -54,12 +55,12 @@ Descripción sugerida:
 > Identifica el producto Fosters del anuncio de origen usando el ad_id real
 > disponible en la conversación. Ejecutar antes de la apertura si todavía no hay
 > una elección explícita del cliente. Si resolved=true y should_set_product=true,
-> usar product para la apertura Henley, Polo o shorts. Si no se resuelve, no sobrescribir
+> usar product para la apertura Henley, Polo, shorts o pantalón. Si no se resuelve, no sobrescribir
 > un producto conocido; usar la apertura general si sigue sin producto. No
 > repetir la consulta sin cambio de anuncio. No inventar IDs ni inferirlos del
 > teléfono, contacto o número de pedido.
 
-Una respuesta resuelta contiene `product=henley`, `polo` o `shorts`, `resolved=true` y
+Una respuesta resuelta contiene `product=henley`, `polo`, `shorts` o `pantalon`, `resolved=true` y
 `should_set_product=true`. Después se puede guardar `fosters_producto` y llamar
 a `decide_fosters_next_action` con product e is_opening=true, respetando el
 historial de aperturas y la prioridad de pagos, reclamos y atención humana.

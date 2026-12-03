@@ -19,10 +19,10 @@ from main import (
 
 
 class FostersCatalogTests(unittest.TestCase):
-    def test_catalog_and_sync_publish_three_products(self):
-        self.assertEqual([p['id'] for p in products()['products']], ['henley', 'polo', 'shorts'])
+    def test_catalog_and_sync_publish_four_products(self):
+        self.assertEqual([p['id'] for p in products()['products']], ['henley', 'polo', 'shorts', 'pantalon'])
         sync = get_products(page=1, pageSize=50)
-        self.assertEqual(sync['total'], 3)
+        self.assertEqual(sync['total'], 4)
         self.assertEqual(sync['data'][0]['product']['id'], 'fosters-henley')
         self.assertEqual(len(sync['data'][0]['product']['variations']), 15)
         self.assertEqual(len(sync['data'][1]['product']['variations']), 12)
@@ -30,7 +30,7 @@ class FostersCatalogTests(unittest.TestCase):
         self.assertEqual({v['api_variation_id'] for v in navy}, {'polo-azul-m', 'polo-azul-l', 'polo-azul-xl'})
 
     def test_retired_and_unknown_requests_do_not_become_henley(self):
-        for value in ['pantalón largo', 'camisa-lino-brasilero', 'otro producto']:
+        for value in ['jean', 'camisa-lino-brasilero', 'otro producto']:
             with self.subTest(product=value):
                 detail = product(product=value)
                 self.assertFalse(detail['found'])
@@ -50,7 +50,7 @@ class FostersCatalogTests(unittest.TestCase):
 
     def test_retired_items_cannot_reach_printer(self):
         with patch('main.urllib_request.urlopen') as external_request:
-            for text in ['Pantalón Negro M', 'Henley Negro M + pantalón Negro M']:
+            for text in ['Jean Negro M', 'Henley Negro M + jean Negro M']:
                 result = fosters_payment_summary(FostersPaymentSummaryRequest(
                     items=text, full_name='Cliente Prueba', ci='TEST', department='La Paz', phone='TEST'))
                 self.assertFalse(result['ready_for_payment'])
@@ -149,17 +149,17 @@ class HenleyHTTPTests(unittest.TestCase):
                 self.assertNotIn('price_bs', result)
                 self.assertNotIn('short_item', result)
 
-    def test_public_routes_include_three_products_and_opening_has_media(self):
-        for path in ['/catalog?product=pantalon', '/fosters/product?product=pantalon',
-                     '/fosters/campaign-reply?product=pantalon']:
+    def test_public_routes_include_four_products_and_opening_has_media(self):
+        for path in ['/catalog?product=jean', '/fosters/product?product=jean',
+                     '/fosters/campaign-reply?product=jean']:
             status, result = self.request(path)
             self.assertEqual(status, 200)
             self.assertFalse(result['found'])
             self.assertFalse(result['send_product_photos'])
         _, catalog = self.request('/fosters/products')
-        self.assertEqual([p['id'] for p in catalog['products']], ['henley', 'polo', 'shorts'])
+        self.assertEqual([p['id'] for p in catalog['products']], ['henley', 'polo', 'shorts', 'pantalon'])
         _, sync = self.request('/products')
-        self.assertEqual(sync['total'], 3)
+        self.assertEqual(sync['total'], 4)
         _, action = self.request('/decide-next-action', {'product': 'henley', 'is_opening': True})
         self.assertEqual(action['photo_count'], 5)
         self.assertFalse(action['media_sent'])
@@ -186,8 +186,8 @@ class HenleyHTTPTests(unittest.TestCase):
     def test_prices_agree_across_catalog_openings_and_pancake_feed(self):
         _, catalog = self.request('/fosters/products')
         self.assertEqual({p['id']: p['price_bs'] for p in catalog['products']},
-                         {'henley': 300, 'polo': 280, 'shorts': 250})
-        for key, price in [('henley', 300), ('polo', 280), ('shorts', 250)]:
+                         {'henley': 300, 'polo': 280, 'shorts': 250, 'pantalon': 300})
+        for key, price in [('henley', 300), ('polo', 280), ('shorts', 250), ('pantalon', 300)]:
             price_text = '250bs' if key == 'shorts' else str(price) + ' Bs'
             for endpoint in ['/catalog', '/fosters/product']:
                 _, detail = self.request(endpoint + '?product=' + key)
@@ -199,7 +199,7 @@ class HenleyHTTPTests(unittest.TestCase):
             self.assertIn(price_text, action['suggested_reply'])
         _, feed = self.request('/products')
         for entry in feed['data']:
-            expected = {'fosters-henley': 300, 'fosters-polo': 280, 'fosters-shorts': 250}[entry['product']['id']]
+            expected = {'fosters-henley': 300, 'fosters-polo': 280, 'fosters-shorts': 250, 'fosters-pantalon': 300}[entry['product']['id']]
             for variant in entry['product']['variations']:
                 self.assertEqual(variant['retail_price'], expected)
                 self.assertEqual(variant['last_imported_price'], expected)

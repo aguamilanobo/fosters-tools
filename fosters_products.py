@@ -12,9 +12,15 @@ SHORT_MEASUREMENTS = {
     "L": {"numeric_equivalent": "40 / 42", "length": 48, "width": 35},
     "XL": {"numeric_equivalent": "44 / 46", "length": 49, "width": 38},
 }
+PANTS_MEASUREMENTS = {
+    "M": {"length": 100, "hem": 21, "waist": 52},
+    "L": {"length": 102.5, "hem": 22, "waist": 54},
+    "XL": {"length": 104, "hem": 23, "waist": 56},
+}
 PRODUCT_PATTERNS = {
     "henley": r"\bhenleys?\b", "polo": r"\bpolos?\b",
     "shorts": r"\b(shorts?|bermudas?|pantalon(?:es)? cortos?)\b",
+    "pantalon": r"\bpantalon(?:es)?\b(?!\s+cortos?\b)",
 }
 PRODUCTS = {
     "henley": {
@@ -46,6 +52,16 @@ PRODUCTS = {
         "stock_check_required": False, "fulfillment_model": "dropshipping",
         "availability_note": "Venta por dropshipping: continuar al envío sin consulta previa de inventario.",
     },
+    "pantalon": {
+        "id": "pantalon", "name": "Pantalón largo Fosters", "price_bs": 300,
+        "material_label": "Lino y algodón", "status": "active",
+        "colors": ["Beige", "Blanco", "Azul marino", "Bordó", "Celeste", "Verde claro"],
+        "sizes": SIZES, "inventory_status": "unverified", "image_urls": {},
+        "campaign_key": "pantalon", "measurements_cm": PANTS_MEASUREMENTS,
+        "measurement_note": "Guía original en cm: length=alto, hem=bota, waist=cintura. La imagen no especifica contorno/ancho plano ni estado del elástico: no duplicar ni convertir a medidas corporales. No hay fórmula validada por altura/peso.",
+        "stock_check_required": False, "fulfillment_model": "dropshipping",
+        "availability_note": "Venta por dropshipping: continuar al envío sin consulta previa de inventario.",
+    },
 }
 COLOR_ALIASES = {
     "negra": "Negro", "negro": "Negro", "blanca": "Blanco", "blanco": "Blanco",
@@ -66,7 +82,7 @@ def clean(value):
 
 def contains_retired_product(value):
     value = clean(value).replace("_", " ").replace("-", " ")
-    return bool(re.search(r"\bpantalon(?:es)?\b(?!\s+cortos?\b)", value))
+    return bool(re.search(r"\bjeans?\b|\bcamisa\s+(?:de\s+)?lino\s+brasil(?:ero|era)\b", value))
 
 
 def named_products(text):
@@ -82,6 +98,10 @@ def color_aliases(product):
     if product == "shorts":
         aliases.update({"crema": "Crema", "ocre": "Ocre", "verde": "Verde claro",
                         "verde claro": "Verde claro", "verde clara": "Verde claro"})
+    if product == "pantalon":
+        aliases.update({alias: "Azul marino" for alias in ("azul", "azul marino", "navy", "marino")})
+        aliases.update({"bordo": "Bordó", "bordeaux": "Bordó", "borgona": "Bordó",
+                        "verde": "Verde claro", "verde claro": "Verde claro"})
     return aliases
 
 
@@ -114,7 +134,7 @@ def general_reply():
         "status": "active", "available_products": list(PRODUCTS),
         "missing_fields": ["product"], "should_handoff": False,
         "send_product_photos": False, "photo_attachments": [], "photo_count": 0,
-        "suggested_reply": "Hola querido, tenemos Henley de lino, Polo de algodón texturizado y shorts. ¿Cuál buscás?",
+        "suggested_reply": "Hola querido, tenemos Henley de lino, Polo de algodón texturizado, shorts y pantalones largos. ¿Cuál buscás?",
     }
 
 
@@ -123,8 +143,8 @@ def unavailable_product():
         "found": False, "reason": "product_not_offered", "available_products": list(PRODUCTS),
         "next_action": "answer_product_unavailable", "should_handoff": False,
         "send_product_photos": False, "should_offer": False,
-        "message": "Tenemos Henley, Polo y shorts. ¿Cuál buscás?",
-        "message_hint": "Tenemos Henley, Polo y shorts. ¿Cuál buscás?",
+        "message": "Tenemos Henley, Polo, shorts y pantalones largos. ¿Cuál buscás?",
+        "message_hint": "Tenemos Henley, Polo, shorts y pantalones largos. ¿Cuál buscás?",
     }
 
 
@@ -174,6 +194,9 @@ def opening_copy(key, color_known=False, size_known=False):
     if key == "shorts":
         intro = ("Hola querido, estos son los Shorts de lino y algodón. "
                  "Tenemos en 7 colores en S M L XL, y cuestan 250bs cada uno.")
+    if key == "pantalon":
+        intro = ("Hola querido, estos son los pantalones largos de lino y algodón. "
+                 "Tenemos en seis colores, M, L y XL, a 300 Bs cada uno.")
     question = ("¿Qué talle buscás?" if color_known else "¿Qué color buscás?" if size_known
                 else "¿Qué talle y color buscás?")
     if key == "shorts" and not color_known and not size_known:
@@ -223,8 +246,9 @@ def campaign_reply(product: Optional[str] = None):
 def product_opening(key, color_known=False, size_known=False):
     plan = media_plan(product=key)
     copy = opening_copy(key, color_known, size_known)
-    # The existing chart belongs to shirts, not to the new shorts.
-    chart = {"attachment_key": "fosters_size_chart", "binding_required": True} if key != "shorts" else None
+    # Pants use their supplied chart; shorts have no verified chart image yet.
+    chart_key = "pantalon_size_chart" if key == "pantalon" else "fosters_size_chart"
+    chart = {"attachment_key": chart_key, "binding_required": True} if key != "shorts" else None
     steps = [{"type": "text", "text": copy["intro"]},
              {"type": "product_photos", "attachments": plan["photo_attachments"]}]
     if chart:

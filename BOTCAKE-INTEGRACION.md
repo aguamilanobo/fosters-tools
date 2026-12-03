@@ -1,10 +1,10 @@
-# Integración FOSTERS V18 — Henley, Polo y shorts
+# Integración FOSTERS V19 — Henley, Polo y shorts
 
 ## Cambios de esta versión
 
-- Tres productos activos: Henley 300 Bs (5 colores × M/L/XL), Polo 280 Bs
-  (4 colores × M/L/XL) y shorts 250 Bs (7 colores × S/M/L/XL).
-- Feed GET /products: tres productos, shorts con 28 variantes. No verifica stock.
+- Cuatro productos activos: Henley 300 Bs (5 colores × M/L/XL), Polo 280 Bs
+  (4 colores × M/L/XL) y shorts 250 Bs (7 colores × S/M/L/XL), y pantalón 300 Bs (6 colores × M/L/XL).
+- Feed GET /products: cuatro productos, shorts con 28 variantes. No verifica stock.
 - Identificador canónico nuevo: shorts. Alias short, bermuda(s), pantalón corto,
   shorts_lino y shorts-lino se normalizan a shorts. No recuperar variantes/precios
   antiguos al usar esos alias. Venta directa; el upsell antiguo sigue desactivado.
@@ -15,10 +15,10 @@
 
 ## Aplicación en Botcake/Pancake
 
-1. Reemplazar texto maestro con BOTCAKE-INSTRUCCIONES.md V18, preservando los
+1. Reemplazar texto maestro con BOTCAKE-INSTRUCCIONES.md V19, preservando los
    bloques de Henley/shorts; en Polo dejar únicamente Negro, Beige, Blanco y Azul marino. Máximo 15.000 caracteres de texto.
-2. Reemplazar las seis fuentes anteriores por docs/knowledge V11 o una única base
-   consolidada V11, sin duplicar formatos. Desconectar versiones viejas y refrescar.
+2. Reemplazar las seis fuentes anteriores por docs/knowledge V12 o una única base
+   consolidada V12, sin duplicar formatos. Desconectar versiones viejas y refrescar.
 3. Agregar el valor shorts en campos/opciones que antes permitían solo henley/polo:
    fosters_producto y campos de propuesta del detector, condiciones del flujo,
    selectores/enums de product y asignaciones del resultado. Mapear propuesta a
@@ -69,11 +69,11 @@ reactivarla al terminar salvo que se transfirió a humano. Evitar doble texto IA
 | Habilidad/ruta | Ajuste |
 |---|---|
 | GET /fosters/products, /catalog o /fosters/product | Soportan shorts, precio 250 y S/M/L/XL |
-| GET /fosters/campaign-reply | product=shorts, siete fotos nuevas; General contempla tres productos |
+| GET /fosters/campaign-reply | product=shorts, siete fotos nuevas; General contempla cuatro productos |
 | decide_fosters_next_action: POST /decide-next-action | product admite shorts; pasar message real, variantes y estado de apertura por producto |
 | prepare_fosters_order: POST /prepare-order | product=shorts, color real y talla S/M/L/XL; una variante por llamada, sin inventario ni orden externa creada |
 | prepare_fosters_shipping: POST /prepare-shipping | Sin cambio: ciudad; Santa Cruz ubicación; otros departamentos nombre completo, CI opcional |
-| recommend_fosters_size: GET /recommend-size | Agregar parámetro opcional product: henley, polo o shorts. Sin product conserva fórmula de camisas |
+| recommend_fosters_size: GET /recommend-size | Agregar parámetro opcional product: henley, polo, shorts o pantalon. Sin product conserva fórmula de camisas |
 | get_fosters_discount: GET /fosters/discount | product, quantity y message real; impedir promociones no solicitadas y no aplicar tabla de camisas a shorts |
 | POST /fosters/payment-summary | Incluye shorts en items; CI opcional; resumen interno opcional, sin pedir datos extra para generarlo |
 
@@ -89,7 +89,7 @@ No copiar algodón texturizado de Polo.
 Descuentos: SOLO en la habilidad Fosters, URL GET
 https://fosters-tools.onrender.com/fosters/discount
 Parámetros de consulta, sin Body:
-- product: String requerido en Botcake, uno de henley/polo/shorts, producto actual.
+- product: String requerido en Botcake, uno de henley/polo/shorts/pantalon, producto actual.
 - quantity: Number requerido, cantidad real.
 - message: String requerido SIN predeterminado, petición explícita REAL del cliente;
   conservarla del historial si la cantidad llega después. No inventar texto para
@@ -113,7 +113,7 @@ y detener IA, sin nuevas preguntas ni resumen largo.
 ## Detector de anuncios
 
 POST /fosters/ads/resolve conserva credenciales y cuerpo {"ad_id":"ID_REAL"}.
-Nombre del anuncio o campaña debe identificar HENLEY, POLO o SHORTS/BERMUDAS.
+Nombre del anuncio o campaña debe identificar HENLEY, POLO, SHORTS/BERMUDAS o PANTALÓN/PANTALONES.
 Resuelve product=shorts sin listas manuales de IDs. Marcadores de distintos productos
 son ambiguos: no adivinar. No confundir detección con envío de apertura. Ver
 FOSTERS-ADS-DETECTOR.md.
@@ -121,7 +121,7 @@ FOSTERS-ADS-DETECTOR.md.
 ## Verificación de la integración real
 
 - Primer ingreso de precio para cada producto: presentación, todas sus fotos,
-  tabla solo para camisas y pregunta final. No apertura de tres palabras.
+  tabla propia cuando corresponde (camisas y pantalón) y pregunta final. No apertura de tres palabras.
 - Shorts Crema y Beige deben enviar fotos distintas; S válido; fotos explícitas
   se pueden reenviar sin repetir presentación.
 - “S crema y beige” → ciudad; La Paz + solo CI → nombre completo;
@@ -133,7 +133,7 @@ FOSTERS-ADS-DETECTOR.md.
 - API devuelve planes y sus pruebas no prueban entrega en WhatsApp. Confirmar
   recepción real y continuidad de IA en contacto propio de prueba.
 
-## V18 compacta
+## V19 compacta
 
 El texto maestro se redujo desde 14.840 caracteres para dejar margen a adjuntos.
 Conservar fotos Henley/shorts; en Polo mantener solo las cuatro autorizadas al
@@ -142,14 +142,14 @@ el mensaje exacto proporcionado, con la pregunta después de sus siete fotos.
 Las rutas de habilidades se mantienen; actualizar solo las opciones de color Polo
 si el panel conserva listas fijas. No alterar colores de Henley/shorts.
 
-## Polo V18: solo cuatro colores
+## Polo V19: solo cuatro colores
 
 Colores únicos: Negro, Beige, Blanco, Azul marino. Precio 280 Bs y tallas M/L/XL
 sin cambios. Catálogo/feed y preparación de pedido rechazan Celeste, Gris y sus
 alias Plomo/Gris claro para Polo. Apertura: cuatro fotos + tabla original = cinco
 medios requeridos. Quitar Celeste y Gris de los bloques multimedia, textos fijos,
 respuestas rápidas y condiciones de Polo; no quitarlos de otros productos.
-En el panel, reemplazar instrucciones y refrescar base V11 sin cargar versiones viejas.
+En el panel, reemplazar instrucciones y refrescar base V12 sin cargar versiones viejas.
 
 Azul, navy y azul marino se normalizan a Azul marino SOLO en Polo. La misma foto
 conserva attachment_key=polo_azul y los IDs de variantes polo-azul-m/l/xl, para no
@@ -158,3 +158,37 @@ El feed publica 12 variantes Polo; Henley conserva 15 y shorts 28. La API no eli
 por sí sola imágenes cargadas en Botcake ni variantes antiguas ya importadas en POS:
 si se usa ese catálogo remoto, actualizar la sincronización y desactivar solo las
 variantes Polo Celeste/Gris antiguas. No modificar inventario de otros productos.
+
+## Pantalón V19 — instalación nueva
+
+product=pantalon; precio 300 Bs; material lino y algodón. Colores: Beige, Blanco,
+Azul marino, Bordó, Celeste, Verde claro. M/L/XL según tabla nueva; 18 variantes
+nuevas en /products. No hay talla S ni color Negro/Ocre/Crema propios del pantalón.
+
+Agregar pantalon a fosters_producto, propuestas del detector, filtros del flujo y
+listas/enums de product en habilidades. No alterar el producto de una compra ya
+iniciada ni sobrescribir una elección explícita. Detector admite nombres de anuncio
+PANTALÓN/PANTALONES y conserva el ad_id real, sin listas manuales.
+
+Vincular seis fotos NUEVAS a pantalon_beige, pantalon_blanco, pantalon_azul_marino,
+pantalon_bordo, pantalon_celeste, pantalon_verde_claro. Vincular la imagen de guía
+adjunta a pantalon_size_chart. Son claves lógicas, no IDs o URLs. La API devuelve
+filename=null/binding_required=true hasta que el panel tenga los adjuntos reales.
+Primera entrada comercial → texto de apertura, seis fotos, guía propia y pregunta.
+Plan: required_media_count=7, send_size_chart=true. Nunca usar tabla de camisas o
+shorts ni marcar apertura por enviar texto o detectar anuncio. IA vuelve al terminar
+solo si no hay transferencia humana activa.
+
+Medidas en cm, alto/bota/cintura: M100/21/52; L102,5/22/54; XL104/23/56. No hay regla
+validada por altura/peso ni equivalencias de short. No doblar cintura ni inferir
+contorno corporal; la guía no especifica método/estado del elástico. /recommend-size
+con product=pantalon devuelve estas medidas y solo toma usual_size=M/L/XL como
+referencia elegida; recommended_size=null si no consta. No pedir altura/peso por
+rutina para pantalón ni inventar una recomendación de la fórmula de Henley.
+
+GET /fosters/discount con product=pantalon conserva 300 por unidad; sin promociones
+nuevas ni tabla de descuentos de camisas. POST /prepare-order, /decide-next-action,
+/fosters/payment-summary y /catalog aceptan pantalon. Mantener parámetros reales,
+nombre completo nacional/CI opcional, cierre y privacidad actuales. Web/upsell siguen
+inactivos. Estos archivos requieren aplicación manual en Botcake/Drive: Git actualiza
+backend y fuentes del repositorio, no los bloques del panel ni la entrega WhatsApp.
