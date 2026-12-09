@@ -1,0 +1,125 @@
+"""Read-only discovery of dispatch tag additions from Pancake's documented Inbox API.
+
+Returns identifiers and timestamps only. Does not fetch transcripts, mutate a
+conversation, approve an order, or enqueue anything from a provider snapshot.
+"""
+from datetime import datetime, timezone, timedelta
+import json
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+
+LABEL = "Prep. despacho"
+FIELDS = "id,type,page_id,updated_at,tags{id,is_deactive},tag_histories{inserted_at,conversation_id,payload{action,tag{id}}}"
+PAGE = re.compile(r"[a-zA-Z0-9_-]{1,96}\Z")
+CONVERSATION = re.compile(r"[a-zA-Z0-9_.:-]{1,192}\Z")
+MAX_BYTES = 1024 * 1024
+
+
+class SourceUnavailable(Exception):
+    """No upstream payload, URL or secret in this error."""
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _object(x):
+    return x if isinstance(x, dict) else {}
+
+
+def _list(x):
+    if not isinstance(x, list):
+        raise SourceUnavailable("Unexpected Pancake response")
+    return x
+
+
+def _date(value):
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is not None:
+            return dt.astimezone(timezone.utc)
+    except (AttributeError, ValueError, OverflowError):
+        pass
+    raise SourceUnavailable("Unverified Pancake timestamp")
+
+
+class PancakeInbox:
+    def __init__(self, page, token):
+        if not isinstance(page, str) or not PAGE.fullmatch(page):
+            raise ValueError("Invalid page identifier")
+        if not isinstance(token, str) or not 20 <= len(token) <= 4096 or not token.isascii():
+            raise ValueError("Missing page credential")
+        self.page = page
+        self._token = token
+        self._opener = urllib.request.build_opener(_NoRedirect())
+
+    def _get(self, version, path, **query):
+        q = urllib.parse.urlencode(dict(query, page_access_token=self._token))
+        url = f"https://pages.fm/api/public_api/v{version}/pages/{self.page}/{path}?{q}"
+        try:
+            with self._opener.open(urllib.request.Request(url, headers={"Accept":"application/json"}), timeout=6) as res:
+                b = res.read(MAX_BYTES + 1)
+            if len(b) > MAX_BYTES:
+                raise SourceUnavailable("Pancake response too large")
+            data = _object(json.loads(b))
+        except (OSError, ValueError, UnicodeError):
+            raise SourceUnavailable("Could not read Pancake") from None
+        if data.get("success") is False:
+            raise SourceUnavailable("Pancake rejected the read")
+        return data
+
+    def resolve_tag(self):
+        rows = _list(self._get(1, "tags").get("tags"))
+        matches = [r["id"] for r in map(_object, rows) if r.get("text") == LABEL
+                   and type(r.get("id")) is int and r["id"] >= 0 and r.get("is_deactive") is not True]
+        if len(matches) != 1:
+            raise SourceUnavailable("Could not resolve a unique dispatch tag")
+        return matches[0]
+
+    def find_active_additions(self, *, tag_id, since, until, max_pages=4):
+        if type(tag_id) is not int or tag_id < 0 or not 1 <= max_pages <= 10:
+            raise ValueError("Invalid scan configuration")
+        if since.tzinfo is None or until.tzinfo is None or not timedelta(0) < until - since <= timedelta(hours=24):
+            raise ValueError("A bounded, timezone-aware scan is required")
+        marker = None
+        out = {}
+        for _ in range(max_pages):
+            args = dict(tags=str(tag_id), type="INBOX", order_by="updated_at", fields=FIELDS,
+                        since=int(since.timestamp()))
+            if marker is not None:
+                args["last_conversation_id"] = marker
+            rows = _list(self._get(2, "conversations", **args).get("conversations"))
+            if len(rows) > 60:
+                raise SourceUnavailable("Unexpected page size")
+            for row in map(_object, rows):
+                cid = row.get("id")
+                if row.get("page_id") != self.page or row.get("type") != "INBOX":
+                    continue
+                if not isinstance(cid, str) or not CONVERSATION.fullmatch(cid):
+                    raise SourceUnavailable("Unexpected conversation identifier")
+                if not any(type(t.get("id")) is int and t["id"] == tag_id and t.get("is_deactive") is not True
+                           for t in map(_object, _list(row.get("tags")))):
+                    continue
+                changes = {}
+                for event in map(_object, _list(row.get("tag_histories"))):
+                    payload = _object(event.get("payload"))
+                    tid = _object(payload.get("tag")).get("id")
+                    if type(tid) is not int or tid != tag_id:
+                        continue
+                    if event.get("conversation_id") != cid:
+                        raise SourceUnavailable("Tag history did not match conversation")
+                    changes.setdefault(_date(event.get("inserted_at")), set()).add(payload.get("action"))
+                if changes:
+                    last = max(changes)
+                    if since < last <= until and changes[last] == {"add"}:
+                        out[cid] = last
+            if len(rows) < 60:
+                return sorted(out.items())
+            nxt = _object(rows[-1]).get("id")
+            if not isinstance(nxt, str) or not CONVERSATION.fullmatch(nxt) or nxt == marker:
+                raise SourceUnavailable("Pancake pagination did not advance")
+            marker = nxt
+        raise SourceUnavailable("Pancake scan incomplete; no checkpoint advanced")

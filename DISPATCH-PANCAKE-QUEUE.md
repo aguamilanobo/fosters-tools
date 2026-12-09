@@ -51,3 +51,18 @@ No enviar chat, direcciones completas si basta la sucursal, medios ni datos de p
 - Simular reintentos, eventos fuera de orden, lectura y cambio de asignación, otro origen, conflicto alias Shopify, campos faltantes y snapshot histórico; validar que no se imprime ni contacta a nadie.
 - Reiniciar la instancia y corroborar que la cola sigue en el disco persistente. Verificar logs, controles de acceso, backups, política de retención/borrado de datos y salida de fallback manual.
 - Pruebas locales con `python -m unittest discover -p test_dispatch_tag_queue.py` (requiere `httpx` para el cliente de pruebas).
+
+## Hallazgos del panel de Fosters
+
+La etiqueta activa se llama **Prep. despacho** (15 caracteres máximo en el panel).
+El servicio Render ya tiene un disco montado en `/var/data`; no se cambió su configuración.
+El webhook de Inbox estaba apagado, sin URL, y el panel indica que la página
+pasará a ocupar dos ranuras de su plan. No activar ni cambiar de plan en esta revisión.
+
+`dispatch_pancake_source.py` incorpora una lectura autenticada, opcional, por el
+ID exacto de la etiqueta y con historial de cambios posterior a un corte temporal.
+Solo devuelve identificadores y fechas confirmados, sin descargar mensajes ni
+guardar clientes. Permite detectar la etiqueta sin consumir una ranura de webhook,
+o validar independientemente un aviso de Pancake. No ejecuta una consulta periódica,
+no sustituye la comprobación de un pedido actual y no alimenta la cola por sí solo.
+Las pruebas son simuladas; falta una prueba controlada en el WhatsApp de Fosters.
