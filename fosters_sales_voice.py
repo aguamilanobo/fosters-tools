@@ -3,7 +3,38 @@ import re
 
 from fosters_products import PRODUCTS, clean, product_key, color_aliases
 
-HANDOFF_REPLY = "Perfecto, querido. Enseguida te contacta alguien del equipo."
+HANDOFF_REPLY = "Perfecto. Enseguida te contacta alguien del equipo."
+
+
+def preferred_address(message=None, saved_preference=None):
+    """Honor a direct request; never infer address from a name or stereotypes."""
+    text = clean(message)
+    match = re.search(
+        r"\b(?:decime|dime|digame|llamame|tratame(?:\s+de)?|"
+        r"prefiero\s+que\s+me\s+digas|me\s+podes\s+decir)\s+"
+        r"(querida|querido)\b", text,
+    )
+    if not match:
+        match = re.search(r"\b(?:soy mujer|no me digas querido)[,. ]+(?:decime\s+)?(querida)\b|\b(querida)\s*,?\s+no\s+querido\b", text)
+    if match:
+        return next(group for group in match.groups() if group)
+    if re.search(r"\bno me digas (?:querida|querido)\b", text):
+        return None
+    saved = clean(saved_preference)
+    return saved if saved in {"querida", "querido"} else None
+
+
+def address_text(text, address):
+    if not isinstance(text, str) or not text:
+        return text
+    if address:
+        return re.sub(r"\bquerid[oa]\b", address, text, flags=re.IGNORECASE)
+    return re.sub(r"\s+querid[oa](?=[,.!?])", "", text, flags=re.IGNORECASE)
+
+
+def addressed_handoff(message=None, saved_preference=None):
+    address = preferred_address(message, saved_preference)
+    return f"Perfecto, {address}. Enseguida te contacta alguien del equipo." if address else HANDOFF_REPLY
 LOCATION_REPLY = "Somos tienda online de Santa Cruz. Enviamos a domicilio y a todo Bolivia."
 
 
@@ -103,6 +134,21 @@ def known_product_answer(context):
 
 def sales_policy(result, context=None):
     context = context.model_dump() if hasattr(context, 'model_dump') else dict(context or {})
+    address = preferred_address(context.get('message'), context.get('address_preference'))
+    result = {**result, 'address_preference': address}
+    def render_text(item):
+        return {**item, **{field: address_text(item[field], address)
+                           for field in ('message', 'suggested_reply', 'opening_intro') if field in item}}
+    result = render_text(result)
+    if result.get('delivery_steps'):
+        result['delivery_steps'] = [render_text(step) if isinstance(step, dict) else step
+                                    for step in result['delivery_steps']]
+        for step in result['delivery_steps']:
+            if isinstance(step, dict) and 'text' in step:
+                step['text'] = address_text(step['text'], address)
+    if result.get('suppress_ai_response'):
+        return {**result, 'must_end_with_question': False, 'next_question': None,
+                'follow_up_action': 'stop_ai'}
     terminal = result.get('should_handoff') or result.get('handoff_required') or result.get('next_action') == 'handoff'
     if terminal:
         return {**result, 'stock_check_required': False, 'fulfillment_model': 'dropshipping',
