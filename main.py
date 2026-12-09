@@ -15,7 +15,7 @@ from sales_policy import router as sales_policy_router, location_response
 from fosters_channels import is_web_order, disabled_web_order
 from fosters_sales_voice import (HANDOFF_REPLY, LOCATION_REPLY as FOSTERS_LOCATION_REPLY,
                                  selected_colors, shipping_question, sales_policy, is_entry_message, addressed_handoff,
-                                 has_full_name, explicit_discount_request)
+                                 has_full_name, has_customer_supplied_full_name, explicit_discount_request)
 
 app = FastAPI(title="FOSTERS + aguaMILANO AI Tools")
 app.include_router(sales_policy_router)
@@ -268,6 +268,8 @@ class ShippingPrepRequest(BaseModel):
     order_confirmed: Optional[bool] = False
     location_shared: Optional[bool] = False
     full_name: Optional[str] = None
+    # True only if the shipping name and surname were actually provided by the customer.
+    full_name_confirmed: bool = False
     ci: Optional[str] = None
 
 @app.post("/prepare-shipping")
@@ -288,7 +290,8 @@ def prepare_shipping(data: ShippingPrepRequest):
             return {"shipping_type":"santa_cruz","missing_fields":["location"],"next_step":"ask_location","handoff_required":False,"message":"¿Me pasás tu ubicación para coordinar el envío?"}
         return {"shipping_type":"santa_cruz","missing_fields":[],"next_step":"handoff_admin","handoff_required":True,"message":HANDOFF_REPLY}
     missing_fields = []
-    if not has_full_name(data.full_name): missing_fields.append("full_name")
+    if not has_customer_supplied_full_name(data.full_name, data.full_name_confirmed):
+        missing_fields.append("full_name")
     if missing_fields:
         return {"shipping_type":"other_department","missing_fields":missing_fields,"next_step":"ask_full_name","handoff_required":False,"ci_optional":True,"message":shipping_question(missing_fields)}
     return {"shipping_type":"other_department","missing_fields":[],"next_step":"handoff_admin","handoff_required":True,"ci_optional":True,"message":HANDOFF_REPLY}
@@ -1745,6 +1748,8 @@ class NextActionRequest(BaseModel):
     location_shared: bool = False
     full_name: Optional[str] = None
     ci: Optional[str] = None
+    # Never use a WhatsApp/Pancake contact or profile name as confirmation.
+    full_name_confirmed: bool = False
     payment_proof_received: bool = False
     # Populate only from trusted channel state, never from customer text.
     human_takeover_active: bool = False
@@ -1862,7 +1867,7 @@ def decide_next_action(data: NextActionRequest):
                                priority="high", missing=["location"], **chosen)
             return respond("handoff", "santa_cruz_shipping_ready", handoff_reply,
                            priority="critical", **chosen)
-        missing = [] if has_full_name(data.full_name) else ["full_name"]
+        missing = [] if has_customer_supplied_full_name(data.full_name, data.full_name_confirmed) else ["full_name"]
         if missing:
             return respond("ask_name_ci", "other_department_missing_data", shipping_question(missing),
                            priority="high", missing=missing, **chosen)
