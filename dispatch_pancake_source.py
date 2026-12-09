@@ -39,8 +39,10 @@ def _list(x):
 def _date(value):
     try:
         dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        if dt.tzinfo is not None:
-            return dt.astimezone(timezone.utc)
+        # Pancake REST documents timezone-less ISO datetimes as UTC.
+        if "T" not in value:
+            raise ValueError("Missing time")
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
     except (AttributeError, ValueError, OverflowError):
         pass
     raise SourceUnavailable("Unverified Pancake timestamp")
@@ -79,7 +81,7 @@ class PancakeInbox:
             raise SourceUnavailable("Could not resolve a unique dispatch tag")
         return matches[0]
 
-    def find_active_additions(self, *, tag_id, since, until, max_pages=4):
+    def find_active_additions(self, *, tag_id, since, until, max_pages=4, only_cid=None):
         if type(tag_id) is not int or tag_id < 0 or not 1 <= max_pages <= 10:
             raise ValueError("Invalid scan configuration")
         if since.tzinfo is None or until.tzinfo is None or not timedelta(0) < until - since <= timedelta(hours=24):
@@ -96,6 +98,8 @@ class PancakeInbox:
                 raise SourceUnavailable("Unexpected page size")
             for row in map(_object, rows):
                 cid = row.get("id")
+                if only_cid is not None and cid != only_cid:
+                    continue
                 if row.get("page_id") != self.page or row.get("type") != "INBOX":
                     continue
                 if not isinstance(cid, str) or not CONVERSATION.fullmatch(cid):
@@ -133,6 +137,12 @@ class PancakeInbox:
             raise SourceUnavailable("No current verified dispatch tag for that conversation")
         # The provider's message API returns the recent page. No follow-up
         # pagination or storage of the raw payload is performed here.
-        path = "conversations/" + urllib.parse.quote(cid,safe="") + "/messages"
-        provider_response = self._get(1,path)
+        provider_response = self.read_recent_messages(cid)
         return prepare_draft(self.page,cid,added_at,provider_response,previous_dispatch=previous_dispatch)
+
+    def read_recent_messages(self, cid):
+        """Get the single explicitly selected conversation, without pagination."""
+        if not isinstance(cid, str) or not CONVERSATION.fullmatch(cid):
+            raise ValueError("Invalid conversation identifier")
+        path = "conversations/" + urllib.parse.quote(cid,safe="") + "/messages"
+        return self._get(1,path)
