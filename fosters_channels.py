@@ -3,9 +3,12 @@ import re
 
 
 def is_web_order(message=None, web_order=False):
-    return web_order or bool(re.search(
-        r"fostersbolivia\.shop|shopify|hola\s+fosters[,!\s]*quiero\s+hacer\s+este\s+pedido",
-        message or "", re.IGNORECASE))
+    if web_order:
+        return True
+    text = message or ""
+    # A domain/platform mention can be a question, not an existing order.
+    return bool(re.search(r"hola\s+fosters[,!\s]*quiero\s+hacer\s+este\s+pedido", text, re.IGNORECASE)
+                or re.search(r"\bpedido\s*(?:web\s*)?(?:n[°º]\.?\s*|#)\s*\d+\b", text, re.IGNORECASE))
 
 
 def disabled_web_order():
