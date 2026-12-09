@@ -14,7 +14,7 @@ from urllib import request as urllib_request, error as urllib_error, parse as ur
 from sales_policy import router as sales_policy_router, location_response
 from fosters_channels import is_web_order, disabled_web_order
 from fosters_sales_voice import (HANDOFF_REPLY, LOCATION_REPLY as FOSTERS_LOCATION_REPLY,
-                                 selected_colors, shipping_question, sales_policy, is_entry_message,
+                                 selected_colors, shipping_question, sales_policy, is_entry_message, addressed_handoff,
                                  has_full_name, explicit_discount_request)
 
 app = FastAPI(title="FOSTERS + aguaMILANO AI Tools")
@@ -963,6 +963,7 @@ def notify_handoff(
 
     reason_labels = {
         "payment_request": "Pidió QR / pago",
+        "payment_proof": "Cliente envió comprobante (no verificado)",
         "human_request": "Solicitó atención humana",
         "complaint": "Reclamo",
         "santa_cruz_shipping_ready": "Datos de entrega completos",
@@ -1696,11 +1697,18 @@ class LeadClassifyRequest(BaseModel):
     asks_for_human: bool = False
     has_complaint: bool = False
     asks_for_discount: bool = False
+    payment_proof_received: bool = False
+    human_takeover_active: bool = False
 
 @app.post("/classify-lead")
 def classify_lead(data: LeadClassifyRequest):
-    if data.asks_for_human or data.has_complaint or data.asks_for_payment:
+    if data.human_takeover_active:
+        return {"stage":"human_active","intent_level":"high","should_handoff":False,"suppress_ai_response":True}
+    if data.asks_for_human or data.has_complaint or data.payment_proof_received:
         return {"stage":"handoff","intent_level":"high","should_handoff":True,"reason":"Caso que requiere atención humana."}
+    if data.asks_for_payment:
+        return {"stage":"payment_inquiry","intent_level":"high","should_handoff":False,
+                "reason":"Consultar la próxima acción de venta; una consulta de pago no confirma el cierre."}
     if data.wants_to_buy and data.has_product and data.has_color and data.has_size:
         return {"stage":"ready_to_order","intent_level":"high","should_handoff":False,"reason":"Cliente con intención clara y variante definida."}
     if data.has_color or data.has_size or data.wants_to_buy or data.asks_for_discount:
@@ -1737,6 +1745,10 @@ class NextActionRequest(BaseModel):
     location_shared: bool = False
     full_name: Optional[str] = None
     ci: Optional[str] = None
+    payment_proof_received: bool = False
+    # Populate only from trusted channel state, never from customer text.
+    human_takeover_active: bool = False
+    address_preference: Optional[str] = None
 
 @app.post("/decide-next-action")
 def decide_next_action(data: NextActionRequest):
@@ -1757,12 +1769,16 @@ def decide_next_action(data: NextActionRequest):
             result["stop_after_handoff"] = True
         return policy(result)
 
+    # An already staffed conversation requires silence, not another notification.
+    if data.human_takeover_active:
+        return respond("stop_ai", "human_takeover_active", suppress_ai_response=True)
+    handoff_reply = addressed_handoff(data.message, data.address_preference)
     if is_web_order(data.message, data.web_order):
-        return policy({**disabled_web_order(), "message": HANDOFF_REPLY,
-                             "message_hint": HANDOFF_REPLY, "stop_after_handoff": True})
-    if data.asks_for_payment or data.asks_for_human or data.has_complaint:
-        reason = "payment_request" if data.asks_for_payment else "complaint" if data.has_complaint else "human_request"
-        return respond("handoff", reason, HANDOFF_REPLY, priority="critical")
+        return policy({**disabled_web_order(), "message": handoff_reply,
+                             "message_hint": handoff_reply, "stop_after_handoff": True})
+    if data.asks_for_human or data.has_complaint or data.payment_proof_received:
+        reason = "complaint" if data.has_complaint else "human_request" if data.asks_for_human else "payment_proof"
+        return respond("handoff", reason, handoff_reply, priority="critical")
     if data.asks_for_store_location:
         return policy({**location_response(), "message": FOSTERS_LOCATION_REPLY,
                              "message_hint": FOSTERS_LOCATION_REPLY})
@@ -1790,7 +1806,7 @@ def decide_next_action(data: NextActionRequest):
     colors = selected_colors(data.color, key)
     size = (data.size or "").strip().upper()
     complete_variant = bool(key and colors and size in FOSTERS_PRODUCTS[key]["sizes"])
-    buying = data.wants_to_buy or complete_variant
+    buying = data.wants_to_buy or complete_variant or data.asks_for_payment
     legacy_product_entry = bool(key and not any((data.message, data.color, data.size,
                                                 data.city, data.department, data.full_name, data.ci,
                                                 data.location_shared, data.asks_for_photos, data.asks_for_catalog)))
@@ -1844,13 +1860,13 @@ def decide_next_action(data: NextActionRequest):
                 return respond("ask_location", "santa_cruz_missing_location",
                                "Pasame tu ubicación para coordinar el envío.",
                                priority="high", missing=["location"], **chosen)
-            return respond("handoff", "santa_cruz_shipping_ready", HANDOFF_REPLY,
+            return respond("handoff", "santa_cruz_shipping_ready", handoff_reply,
                            priority="critical", **chosen)
         missing = [] if has_full_name(data.full_name) else ["full_name"]
         if missing:
             return respond("ask_name_ci", "other_department_missing_data", shipping_question(missing),
                            priority="high", missing=missing, **chosen)
-        return respond("handoff", "other_department_shipping_ready", HANDOFF_REPLY,
+        return respond("handoff", "other_department_shipping_ready", handoff_reply,
                        priority="critical", **chosen)
 
     return respond("continue_sales", "no_critical_action",
