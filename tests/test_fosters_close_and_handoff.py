@@ -1,0 +1,38 @@
+"""Fosters regression coverage without external customer messages."""
+from fastapi.testclient import TestClient
+from main import app
+def test_fosters_close():
+    client = TestClient(app)
+    route = "/decide-next-action"
+    post = lambda body: client.post(route,json=body).json()
+    base = dict(product="shorts",color="beige",size="M",opening_sent=True)
+    assert post(dict(base, message="Quiero comprar, ¿cómo pago?", asks_for_payment=True))["next_action"] == "ask_destination"
+    x = post(dict(base, city="Santa Cruz", asks_for_payment=True))
+    assert x["next_action"] == "ask_location" and not x["should_handoff"], x
+    x = post(dict(base, city="La Paz", asks_for_payment=True, full_name="Ana"))
+    assert x["next_action"] == "ask_name_ci" and x["missing_fields"] == ["full_name"], x
+    x = post(dict(base, city="La Paz", full_name="Ana Pérez", message="Decime querida"))
+    assert x["should_handoff"] and x["stop_after_handoff"] and "querida" in x["message"] and x["next_question"] is None, x
+    x = post(dict(base, city="Santa Cruz", location_shared=True))
+    assert x["should_handoff"] and "querido" not in x["message"] and x["next_question"] is None, x
+    x = post(dict(base, city="Santa Cruz", location_shared=True, human_takeover_active=True))
+    assert x["next_action"] == "stop_ai" and x["suppress_ai_response"] and not x["should_handoff"] and not x.get("message"), x
+    x = post(dict(base, message="¿Tienen página en Shopify?"))
+    assert x["next_action"] == "ask_destination", x
+    for flag, reason in [("asks_for_human","human_request"), ("has_complaint","complaint"), ("payment_proof_received","payment_proof")]:
+        x = post(dict(base, **{flag: True}))
+        assert x["should_handoff"] and x["reason"] == reason, x
+    x = post(dict(base, web_order=True))
+    assert x["reason"] == "web_orders_disabled", x
+    for product in ["henley","polo","shorts","pantalon"]:
+        x = post(dict(product=product, message="Hola, me podés decir querida."))
+        assert x["next_action"] == "send_catalog" and "querida" in x["opening_intro"] and "querida" in x["delivery_steps"][0]["text"], x
+        assert x["opening_required"] and x["required_media_count"] > 0, x
+    x = post(dict(base, city="Santa Cruz", location_shared=True, message="Decime querida, no querido."))
+    assert "querida" in x["message"] and "querido" not in x["message"], x
+    x = post(dict(base, city="Santa Cruz", location_shared=True, address_preference="querida", message="No me digas querida"))
+    assert x["address_preference"] is None and "querid" not in x["message"], x
+    x = client.post("/classify-lead", json=dict(asks_for_payment=True)).json()
+    assert x["stage"] == "payment_inquiry" and not x["should_handoff"], x
+    x = client.post("/prepare-shipping", json=dict(order_confirmed=True,city="Santa Cruz")).json()
+    assert x["next_step"] == "ask_location" and not x["handoff_required"], x
