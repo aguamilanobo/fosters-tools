@@ -69,6 +69,17 @@ def has_full_name(value):
     return len(meaningful) >= 2 and all(len(w) > 1 for w in meaningful)
 
 
+def has_customer_supplied_full_name(value, confirmed=False):
+    """Delivery name has to come from an actual customer message, never display metadata."""
+    if not confirmed or not has_full_name(value):
+        return False
+    text = clean(value)
+    return not re.search(
+        r"^(?:soy\s+de|vivo\s+en|estoy\s+en|mi\s+(?:ciudad|barrio|direccion|ubicacion)\b|"
+        r"(?:departamento|ciudad|barrio|direccion|ubicacion)(?:\s*[:=]|\s+de\b))", text,
+    )
+
+
 def explicit_discount_request(value):
     text = clean(value)
     if (re.search(r'\bsin\s+(descuento|rebaja|oferta|promo)', text)
@@ -99,7 +110,7 @@ def next_sales_question(context):
         if not context.get('location_shared'):
             return 'ask_location', '¿Me pasás tu ubicación para coordinar el envío?'
     else:
-        if not has_full_name(context.get('full_name')):
+        if not has_customer_supplied_full_name(context.get('full_name'), context.get('full_name_confirmed')):
             return 'ask_name_ci', shipping_question(['full_name'])
     return 'handoff', None
 
@@ -174,8 +185,10 @@ def sales_policy(result, context=None):
               'must_end_with_question': question is not None, 'next_question': question,
               'follow_up_action': follow_action}
     if question is None:
-        policy.update(handoff_after_response=True,
-                      message_hint='Resolver lo solicitado y derivar; no agregar preguntas ni reiniciar la venta.')
+        # Never transfer via a fallback hint. Only the orchestrator's explicit
+        # should_handoff branch is authoritative.
+        policy.update(handoff_after_response=False,
+                      message_hint='Resolver lo solicitado sin reiniciar la venta ni derivar en este turno.')
         return policy
     answer_actions = {'continue_sales', 'ask_color', 'ask_size', 'ask_destination', 'ask_location', 'ask_name_ci'}
     answer = known_product_answer(context) if action in answer_actions else ''
