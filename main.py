@@ -25,6 +25,7 @@ app.include_router(agua_sales_v2_router)
 from dispatch import router as dispatch_router
 app.include_router(dispatch_router)
 from dispatch_tag_queue import router as dispatch_tag_queue_router
+import dispatch_pancake_pilot  # registers routes on the shared router before inclusion
 app.include_router(dispatch_tag_queue_router)
 from dispatch_ops import router as dispatch_ops_router
 app.include_router(dispatch_ops_router)
