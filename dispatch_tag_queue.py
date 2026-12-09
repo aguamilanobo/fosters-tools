@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS snapshots (
 CREATE TABLE IF NOT EXISTS queue (
  id TEXT PRIMARY KEY, account TEXT NOT NULL, page TEXT NOT NULL, projection TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS pilot_drafts (
+ scope TEXT PRIMARY KEY, id TEXT NOT NULL, account TEXT NOT NULL, page TEXT NOT NULL,
+ projection TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS aliases (
  alias TEXT PRIMARY KEY, id TEXT NOT NULL REFERENCES queue(id)
 );
@@ -67,7 +71,7 @@ class Event(Strict):
     order: Order | None = None
 
 
-def _config(request, write=False):
+def _settings():
     account = os.getenv("FOSTERS_DISPATCH_ACCOUNT", "")
     page = os.getenv("FOSTERS_DISPATCH_PAGE", "")
     ingest = os.getenv("FOSTERS_DISPATCH_INGEST_SECRET", "")
@@ -77,11 +81,16 @@ def _config(request, write=False):
             or len(read) < 32 or ingest == read or not path.is_absolute()
             or not path.parent.is_dir()):
         raise HTTPException(503, "Dispatch queue disabled")
+    return str(path), account, page, ingest, read
+
+
+def _config(request, write=False):
+    path, account, page, ingest, read = _settings()
     headers = request.headers.getlist("Authorization")
     expected = ("Bearer " + (ingest if write else read)).encode("utf-8")
     if len(headers) != 1 or not hmac.compare_digest(headers[0].encode("utf-8"), expected):
         raise HTTPException(401, "Unauthorized")
-    return str(path), account, page
+    return path, account, page
 
 
 @contextmanager
