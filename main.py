@@ -24,6 +24,8 @@ app.include_router(agua_sales_v2_router)
 
 from dispatch import router as dispatch_router
 app.include_router(dispatch_router)
+from dispatch_tag_queue import router as dispatch_tag_queue_router
+app.include_router(dispatch_tag_queue_router)
 from dispatch_ops import router as dispatch_ops_router
 app.include_router(dispatch_ops_router)
 from fosters_products import (router as fosters_products_router, PRODUCTS as FOSTERS_PRODUCTS,
