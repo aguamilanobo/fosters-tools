@@ -66,3 +66,15 @@ guardar clientes. Permite detectar la etiqueta sin consumir una ranura de webhoo
 o validar independientemente un aviso de Pancake. No ejecuta una consulta periódica,
 no sustituye la comprobación de un pedido actual y no alimenta la cola por sí solo.
 Las pruebas son simuladas; falta una prueba controlada en el WhatsApp de Fosters.
+
+### Cierres manuales sin pedido POS
+
+Fosters confirmó que la venta manual queda solo en el chat. La salida apropiada
+es un **borrador de despacho**, no un pedido POS inventado. El código de revisión
+usa un chat con etiqueta verificada, una ventana acotada antes de la etiqueta
+y un comienzo explícito; revisa el remitente, usa correcciones más recientes
+y deja campos vacíos si la ventana no es identificable. No guarda el chat.
+Nunca convierte esta salida automáticamente en un elemento imprimible.
+El núcleo local permite editar la sugerencia, conserva las correcciones al refrescar
+y exige marcarla lista antes del envío manual al puente de impresión.
+No se modificaron todavía el instalador, la rama printer, Render ni Botcake.

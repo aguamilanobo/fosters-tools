@@ -1,0 +1,76 @@
+"""Propose (never approve) a shipment from one tagged WhatsApp conversation."""
+import hashlib
+import re
+from datetime import timedelta
+from dispatch_pancake_source import CONVERSATION, _date, _object
+from dispatch_summary import summarize_window
+
+OPEN = re.compile(
+    r"^\s*(?:hola[,! ]+)?(?:quiero|dame|mandame|mandáme|llevo|quisiera|me llevo)"
+    r"\s+(?:\d{1,2}|un|una|dos|tres|cuatro)\s+(?:henleys?|polos?|shorts?|bermudas?)\b",
+    re.IGNORECASE,
+)
+CONTEXT_START = re.compile(r"(?:talle|talla).{0,25}color|color.{0,25}(?:talle|talla)", re.IGNORECASE)
+CHOOSE = re.compile(r"^\s*(?:quiero|llevo|dame|mandame)\s+(?:la |el )?\w+\s+en\s+[smlx]{1,3}\b", re.IGNORECASE)
+EMPTY = {k: "" for k in ("nombre", "ci", "departamento", "sucursal", "telefono", "pedido")}
+
+
+def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None):
+    """Provider message order is checked; timestamps bound the candidate.
+
+    If no usable start can be found, retain only a blank review card anchored
+    to this confirmed tag change. Staff must inspect the chat before printing.
+    """
+    if not CONVERSATION.fullmatch(cid) or added_at.tzinfo is None:
+        raise ValueError("Invalid shipment candidate")
+    if previous_dispatch is not None and (previous_dispatch.tzinfo is None or previous_dispatch >= added_at):
+        raise ValueError("Invalid previous dispatch")
+    since = max(added_at - timedelta(hours=24), previous_dispatch or added_at - timedelta(hours=24))
+    digest = lambda x: hashlib.sha256(x.encode()).hexdigest()[:32]
+    def result(anchor, fields):
+        identity = digest(f"{page}|{cid}|{anchor}")
+        return dict(id=f"pancake:{page}:chat-{identity}", aliases=[], status="review", fields=fields)
+    fallback = lambda: result(added_at.isoformat(), dict(EMPTY))
+    payload = _object(response)
+    if payload.get("success") is not True or payload.get("conversation_id") != cid:
+        return fallback()
+    customer = _object(payload.get("conv_from")).get("id")
+    if not isinstance(customer, str) or not customer:
+        return fallback()
+    messages = payload.get("messages")
+    if not isinstance(messages, list) or len(messages) > 32:
+        return fallback()
+    rows = []
+    for item in reversed(messages):
+        row = _object(item)
+        if row.get("conversation_id") != cid or row.get("page_id") != page or row.get("type") != "INBOX":
+            return fallback()
+        when = _date(row.get("inserted_at"))
+        if not since < when <= added_at or row.get("is_removed") or row.get("is_hidden"):
+            continue
+        sender = _object(row.get("from"))
+        staff = bool(sender.get("uid") or sender.get("admin_id"))
+        bot = sender.get("ai_generated") is True or sender.get("is_automated") is True
+        role = "bot" if bot else "staff" if staff else "customer" if sender.get("id") == customer else None
+        value = row.get("original_message")
+        msgid = row.get("id")
+        if not role or not isinstance(value, str) or not isinstance(msgid, str) or not msgid:
+            continue
+        rows.append((when, msgid, role, value.strip()))
+    if not rows or any(b[0] < a[0] for a,b in zip(rows, rows[1:])):
+        return fallback()
+    starts = []
+    for i, (_, _, role, value) in enumerate(rows):
+        if role != "customer" or "?" in value:
+            continue
+        if OPEN.match(value) and not (i and rows[i-1][2] == "customer" and OPEN.match(rows[i-1][3])):
+            starts.append((i,i))
+        elif CHOOSE.match(value) and i and rows[i-1][2] != "customer" and CONTEXT_START.search(rows[i-1][3]):
+            starts.append((i-1,i))
+    # Multiple competing starts might be one changed order or two purchases.
+    if len(starts) != 1:
+        return fallback()
+    first, anchor = starts[0]
+    window = [dict(role=role,text=value) for _,_,role,value in rows[first:]]
+    projection = summarize_window(window, verified_window=True)
+    return result(rows[anchor][1], projection["fields"])

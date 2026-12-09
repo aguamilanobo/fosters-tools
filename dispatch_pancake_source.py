@@ -123,3 +123,16 @@ class PancakeInbox:
                 raise SourceUnavailable("Pancake pagination did not advance")
             marker = nxt
         raise SourceUnavailable("Pancake scan incomplete; no checkpoint advanced")
+
+    def draft_for_active_tag(self, cid, *, tag_id, added_at, scan_start, scan_end, previous_dispatch=None):
+        """Verify exact current tag evidence before reading the single tagged chat."""
+        from dispatch_chat_draft import prepare_draft
+        if not isinstance(cid, str) or not CONVERSATION.fullmatch(cid):
+            raise ValueError("Invalid conversation identifier")
+        if (cid, added_at) not in self.find_active_additions(tag_id=tag_id,since=scan_start,until=scan_end):
+            raise SourceUnavailable("No current verified dispatch tag for that conversation")
+        # The provider's message API returns the recent page. No follow-up
+        # pagination or storage of the raw payload is performed here.
+        path = "conversations/" + urllib.parse.quote(cid,safe="") + "/messages"
+        provider_response = self._get(1,path)
+        return prepare_draft(self.page,cid,added_at,provider_response,previous_dispatch=previous_dispatch)

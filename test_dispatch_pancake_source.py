@@ -38,3 +38,12 @@ class SourceTest(TestCase):
                                                               for i in range(60)]})
         with self.assertRaises(SourceUnavailable):
             self.src.find_active_additions(max_pages=1, **self.range)
+
+    def test_unverified_tag_does_not_read_chat(self):
+        self.src._get = Mock(return_value={"conversations":[self.row(("18:10","add"))]})
+        from dispatch_pancake_source import _date
+        with self.assertRaises(SourceUnavailable):
+            self.src.draft_for_active_tag("unrelated-chat",tag_id=10,added_at=_date("2026-12-09T18:10:00Z"),
+              scan_start=self.range["since"],scan_end=self.range["until"])
+        self.assertEqual(self.src._get.call_count,1)
+        self.assertEqual(self.src._get.call_args.args,(2,"conversations"))

@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict');
+const {createStore}=require('./dispatch-core.js');
+const data=new Map();
+const store=createStore({getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)});
+const row={id:'pancake:waba_demo:chat-1',status:'review',aliases:[],fields:{nombre:'Ana Ejemplo',departamento:'Cochabamba',sucursal:'Agencia X',pedido:'1 × Henley negro XL'}};
+store.importOrders([row]);
+assert.equal(store.setReady(row.id),false);
+assert.equal(store.editDraft(row.id,{telefono:'+591 70000001',sucursal:'Agencia Y'}),true);
+assert.equal(store.preview(row.id).status,'review');
+assert.equal(store.importOrders([row]).duplicates,1);
+assert.equal(store.preview(row.id).fields.sucursal,'Agencia Y');
+assert.equal(store.setReady(row.id),true);
+(async()=>{
+ let sent=0;
+ assert.equal((await store.sendBatch([row.id],async()=>{sent++;return {accepted:true,jobId:'fake-1'};})).accepted.length,1);
+ assert.equal((await store.sendBatch([row.id],async()=>{sent++;throw Error('unexpected second send');})).accepted.length,0);
+ assert.equal(sent,1);
+ assert.equal(store.editDraft(row.id,{pedido:'No editar uno ya enviado'}),false);
+ console.log('Draft correction, refresh and manual submit: passed');
+})().catch(e=>{console.error(e);process.exitCode=1;});
