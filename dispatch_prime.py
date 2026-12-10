@@ -74,6 +74,7 @@ def _db(path):
             id TEXT PRIMARY KEY, thread TEXT NOT NULL, event TEXT UNIQUE NOT NULL,
             added TEXT NOT NULL, fields TEXT NOT NULL,
             state TEXT NOT NULL CHECK(state IN ('review','reserved','printed','ignored')))""")
+        db.execute("CREATE TABLE IF NOT EXISTS prime_projection_v2 (event TEXT PRIMARY KEY)")
         yield db
     finally:
         db.close()
@@ -101,11 +102,16 @@ def _feed(path, page, cutoff, source):
                 active, now = _active(page,cutoff,source)
                 db.execute("DELETE FROM prime WHERE added<?", ((now-TTL).isoformat(),))
                 db.commit()
+                db.execute("DELETE FROM prime_projection_v2 WHERE event NOT IN (SELECT event FROM prime)")
+                db.commit()
                 n = 0
                 has_more = False
                 for cid, added, thread, event in sorted(active,key=lambda r:r[1]):
-                    if db.execute("SELECT 1 FROM prime WHERE event=?", (event,)).fetchone():
-                        continue
+                    existing=db.execute("SELECT state,fields FROM prime WHERE event=?",(event,)).fetchone()
+                    if existing and (
+                        existing["state"]!="review" or any(json.loads(existing["fields"]).values())
+                        or db.execute("SELECT 1 FROM prime_projection_v2 WHERE event=?",(event,)).fetchone()
+                    ): continue
                     if n == CHUNK:
                         has_more = True
                         break
@@ -120,11 +126,18 @@ def _feed(path, page, cutoff, source):
                     if not DIGEST.fullmatch(identity):
                         raise SourceUnavailable("No se pudo verificar el borrador")
                     f=Details.model_validate(draft["fields"]).model_dump()
-                    f["ci"]=f["telefono"]=""
                     f={k:"".join(c for c in v if ord(c)>=32 and ord(c)!=127).strip() for k,v in f.items()}
                     state = "ignored" if previous and not any(f.values()) else "review"
-                    db.execute("INSERT OR IGNORE INTO prime VALUES(?,?,?,?,?,?)",
-                               (identity,thread,event,added.isoformat(),json.dumps(f,ensure_ascii=False),state))
+                    fields=json.dumps(f,ensure_ascii=False)
+                    if existing:
+                        if any(f.values()):
+                            # Preserve ID and never overwrite an edited/reserved/printed row.
+                            db.execute("UPDATE prime SET fields=? WHERE event=? AND state='review' AND fields=?",
+                                       (fields,event,existing["fields"]))
+                    else:
+                        db.execute("INSERT OR IGNORE INTO prime VALUES(?,?,?,?,?,?)",
+                                   (identity,thread,event,added.isoformat(),fields,state))
+                    db.execute("INSERT OR IGNORE INTO prime_projection_v2 VALUES(?)",(event,))
                     db.commit()
                     n+=1
                     if n<CHUNK:
