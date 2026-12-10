@@ -4,7 +4,7 @@ import re
 from datetime import timedelta
 from dispatch_pancake_source import CONVERSATION, _date, _object
 from dispatch_summary import COLOR, fold, summarize_window
-from dispatch_extraction import CANCEL, extract_dispatch
+from dispatch_extraction import CANCEL, extract_dispatch, latest_staff_summary, whatsapp_profile_phone
 
 OPEN = re.compile(
     r"^\s*(?:hola[,! ]+)?(?:quiero|dame|mandame|mandáme|llevo|quisiera|me llevo)"
@@ -72,6 +72,18 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None):
         return fallback()
     if directions == {-1}:
         rows.reverse()
+    recap = latest_staff_summary(rows)
+    profile_phone = whatsapp_profile_phone(page,payload)
+    if recap:
+        # Conversation data fills gaps; the last verified staff recap wins.
+        fields = dict(EMPTY, **extract_dispatch(rows))
+        fields.update(recap)
+        if not fields["telefono"] and profile_phone: fields["telefono"]=profile_phone
+        return result(added_at.isoformat(),fields)
+    def with_phone(fields):
+        if profile_phone and any(fields.values()) and not fields["telefono"]:
+            fields["telefono"]=profile_phone
+        return fields
     starts = []
     for i, (_, _, role, value) in enumerate(rows):
         if role != "customer" or "?" in value:
@@ -89,7 +101,7 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None):
         suggested=extract_dispatch(rows)
         if not (suggested.get("pedido") and suggested.get("nombre") and suggested.get("departamento")):
             return fallback()
-        return result(added_at.isoformat(), dict(EMPTY, **suggested))
+        return result(added_at.isoformat(), with_phone(dict(EMPTY, **suggested)))
     if len(starts) == 1:
         first,anchor=starts[0]
         scoped=rows[first:]
@@ -97,6 +109,6 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None):
         projection=summarize_window(window,verified_window=True)
         suggested=extract_dispatch(scoped)
         # An explicit checkout or confirmed multi-line order is preferred.
-        return result(rows[anchor][1],dict(projection["fields"], **suggested))
+        return result(rows[anchor][1],with_phone(dict(projection["fields"], **suggested)))
     suggested = extract_dispatch(rows)
     return result(added_at.isoformat(), dict(EMPTY, **suggested))

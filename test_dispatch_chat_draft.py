@@ -90,3 +90,52 @@ class TestChatDraft(unittest.TestCase):
         p=self.payload([(3,"customer","Quiero hacer mi pedido:\n1 Polo - negro talle L\nNombre: Ana Persona Ficticia\nDepartamento: La Paz"),
                         (5,"customer","Por favor, no me lo mandes")])
         self.assertFalse(any(prepare_draft(self.page,self.cid,self.stamp,p)["fields"].values()))
+
+
+    def test_staff_summary_multiline_and_whatsapp_profile(self):
+        self.page="waba_12345"
+        payload=self.payload([
+            (3,"customer","Quiero un polo negro en L"),
+            (7,"staff","Resumen de despacho\nNombre completo: Ana Persona Ficticia\nPedido: Polo negro\nTalla: M\nEnvío: Cochabamba - Copacabana"),
+        ])
+        payload["conv_from"]={"id":"wa_59170000000"}
+        payload["conv_customers"]=[{"fb_id":"wa_59170000000"}]
+        for row in payload["messages"]:
+            # Simulate the Business App echo: identical page sender, no operator UID.
+            row["from"]={"id":"wa_59170000000"} if row["from"]["id"]=="customer" else {"id":"12345"}
+        fields=prepare_draft(self.page,self.cid,self.stamp,payload)["fields"]
+        self.assertEqual(fields["nombre"],"Ana Persona Ficticia")
+        self.assertEqual(fields["pedido"],"1 × Polo negro M")
+        self.assertEqual(fields["departamento"],"Cochabamba")
+        self.assertEqual(fields["sucursal"],"Copacabana")
+        self.assertEqual(fields["telefono"],"+59170000000")
+
+    def test_pancake_recap_on_one_line_and_explicit_delivery_phone_wins(self):
+        self.page="waba_12345"
+        payload=self.payload([
+            (5,"staff","Nombre: Ana Persona Ficticia, Pedido: 2 Polo azul marino XL, Ciudad: La Paz, Sucursal: Agencia Centro, Teléfono: 71000000")
+        ])
+        payload["conv_from"]={"id":"wa_59170000000"}
+        payload["conv_customers"]=[{"fb_id":"wa_59170000000"}]
+        fields=prepare_draft(self.page,self.cid,self.stamp,payload)["fields"]
+        self.assertEqual(fields["pedido"],"2 × Polo azul marino XL")
+        self.assertEqual(fields["telefono"],"71000000")
+        self.assertEqual(fields["sucursal"],"Agencia Centro")
+
+    def test_staff_summary_is_not_used_after_customer_change(self):
+        p=self.payload([
+            (5,"staff","Nombre: Ana Persona Ficticia\nPedido: Polo negro talle L\nDepartamento: Beni"),
+            (7,"customer","Mejor quiero una Henley azul en XL")
+        ])
+        f=prepare_draft(self.page,self.cid,self.stamp,p)["fields"]
+        self.assertNotIn("Polo",f["pedido"])
+        self.assertEqual(f["nombre"],"")
+
+    def test_do_not_derive_phone_from_unlinked_or_hidden_identifier(self):
+        from dispatch_extraction import whatsapp_profile_phone
+        for p in (
+            {"conv_from":{"id":"wa_59170000000"},"conv_customers":[],"conv_phone_numbers":["71000000"]},
+            {"conv_from":{"id":"wa_lid_123456789"},"conv_customers":[{"fb_id":"wa_lid_123456789"}]},
+            {"conv_from":{"id":"59170000000"},"conv_customers":[{"fb_id":"59170000000"}]},
+        ):
+            self.assertEqual(whatsapp_profile_phone("waba_12345",p),"")
