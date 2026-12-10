@@ -74,3 +74,18 @@ class PrimeTest(unittest.TestCase):
         self.assertEqual(self.c.get(BASE+"pending").status_code,401)
         self.source.resolve_tag.assert_not_called()
         self.assertFalse(Path(self.db).exists())
+
+    def test_launch_cutoff_applies_to_tags_not_conversations_or_messages(self):
+        cutoff=NOW-timedelta(minutes=3)
+        prior=NOW-timedelta(minutes=4)
+        self.source.find_active_additions.return_value=[
+            ("older_prelaunch_tag",prior),(CID,NOW-timedelta(minutes=1))
+        ]
+        with patch.object(prime,"_config",return_value=(self.db,PAGE,cutoff,self.source)):
+            loaded=self.feed()
+        self.assertEqual(len(loaded),1)
+        self.assertEqual(loaded[0]["fields"]["pedido"],"1 × Polo negro L")
+        self.source.find_active_additions.assert_called_with(
+            tag_id=11,since=NOW-prime.WINDOW,until=NOW,max_pages=4
+        )
+        self.source.read_recent_messages.assert_called_once_with(CID)
