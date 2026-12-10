@@ -74,7 +74,7 @@ def _db(path):
             id TEXT PRIMARY KEY, thread TEXT NOT NULL, event TEXT UNIQUE NOT NULL,
             added TEXT NOT NULL, fields TEXT NOT NULL,
             state TEXT NOT NULL CHECK(state IN ('review','reserved','printed','ignored')))""")
-        db.execute("CREATE TABLE IF NOT EXISTS prime_projection_v3 (event TEXT PRIMARY KEY)")
+        db.execute("CREATE TABLE IF NOT EXISTS prime_projection_v4 (event TEXT PRIMARY KEY)")
         yield db
     finally:
         db.close()
@@ -106,7 +106,7 @@ def _feed(path, page, cutoff, source):
                 active, now = _active(page,cutoff,source)
                 db.execute("DELETE FROM prime WHERE added<?", ((now-TTL).isoformat(),))
                 db.commit()
-                db.execute("DELETE FROM prime_projection_v3 WHERE event NOT IN (SELECT event FROM prime)")
+                db.execute("DELETE FROM prime_projection_v4 WHERE event NOT IN (SELECT event FROM prime)")
                 db.commit()
                 n = 0
                 has_more = False
@@ -114,7 +114,7 @@ def _feed(path, page, cutoff, source):
                     existing=db.execute("SELECT state,fields FROM prime WHERE event=?",(event,)).fetchone()
                     if existing and (
                         existing["state"]!="review"
-                        or db.execute("SELECT 1 FROM prime_projection_v3 WHERE event=?",(event,)).fetchone()
+                        or db.execute("SELECT 1 FROM prime_projection_v4 WHERE event=?",(event,)).fetchone()
                     ): continue
                     if n == CHUNK:
                         has_more = True
@@ -143,7 +143,7 @@ def _feed(path, page, cutoff, source):
                     else:
                         db.execute("INSERT OR IGNORE INTO prime VALUES(?,?,?,?,?,?)",
                                    (identity,thread,event,added.isoformat(),fields,state))
-                    db.execute("INSERT OR IGNORE INTO prime_projection_v3 VALUES(?)",(event,))
+                    db.execute("INSERT OR IGNORE INTO prime_projection_v4 VALUES(?)",(event,))
                     db.commit()
                     n+=1
                     if n<CHUNK:
