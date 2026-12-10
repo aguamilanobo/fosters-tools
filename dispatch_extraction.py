@@ -227,3 +227,134 @@ def extract_dispatch(rows):
         elif buyer_selected and len(variant_options)==1: output["pedido"]=buyer_selected
     elif len(variant_options)==1: output["pedido"]=buyer_selected
     return output
+
+
+# Staff recaps have stronger evidence than incidental mentions in the chat.
+# A name, concrete goods, and a route must all refer to the same message.
+RECAP_LABEL = re.compile(
+    r"(?i)(?:\s*[,;|]\s+|\s+[•●]\s*)"
+    r"(?=(?:nombre(?: completo| y apellido)?|destinatario|cliente|pedido|prendas?|productos?|"
+    r"tall[ae]s?|color(?:es)?|departamento|ciudad|destino|env[ií]o|sucursal|agencia|transporte|"
+    r"zona|direcci[oó]n|ubicaci[oó]n|tel[eé]fono|celular|ci|carnet)\s*[:\-])"
+)
+RECAP_ITEM = re.compile(r"^(?:pedido|prendas?|productos?|art[ií]culos?)\s*[:\-]\s*",re.I)
+RECAP_SIZE = re.compile(r"^(?:tall[ae]|tall[ae]s)\s*[:\-]\s*(xxl|xl|xs|s|m|l)\s*$",re.I)
+RECAP_COLOR = re.compile(r"^colores?\s*[:\-]\s*(.+)",re.I)
+RECAP_MARKER = re.compile(r"^(?:resumen(?: de (?:pedido|despacho|envio))?|pedido confirmado|despacho confirmado|datos de envio)\b")
+ROUTE = re.compile(r"^(?:destino|departamento|ciudad|envio(?: a| por)?|enviar a|despacho a|entrega en)\s*[:\-]\s*(.+)")
+CITY_WORDS = sorted(CITIES,key=len,reverse=True)
+
+def _summary_parts(text):
+    parts=[]
+    for ln in RECAP_LABEL.sub("\n",text).splitlines():
+        ln=re.sub(r"^[^\w*]+","",ln.strip(" \t*"))
+        ln=re.sub(r"\*+", "",ln).strip()
+        if not ln: continue
+        # Accept the usual WhatsApp formatting without depending on emoji.
+        ln=re.sub(r"^(cliente)(?=\s*[:\-])","Nombre",ln,flags=re.I)
+        ln=re.sub(r"^((?:nombre(?: completo| y apellido)?|destinatario|departamento|ciudad|destino|"
+                  r"direcci[oó]n|sucursal|zona|transporte|agencia|ubicaci[oó]n|celular|tel[eé]fono|ci|carnet))\s+-\s+",
+                  r"\1: ",ln,flags=re.I)
+        parts.append(ln)
+    return parts
+
+def _summary_items(value, size="", color=""):
+    chunks = re.split(r"\s*[/;\n]+\s*|\s+(?:y|más|\+)\s+(?=(?:\d{1,2}\s*[x×]?\s*|un(?:a)?\s+)?(?:henley|polo|short|bermuda|camisa|pantal))",value,flags=re.I)
+    items=[]
+    for chunk in chunks:
+        chunk=RECAP_ITEM.sub("",chunk).strip(" *•-")
+        if not ITEM.search(fold(chunk)):
+            if chunk: return ""
+            continue
+        normal=fold(chunk)
+        if color and not COLOR_RX.search(normal): chunk+=" "+color
+        if size and not SIZ.search(normal): chunk+=" talle "+size
+        item=_item(chunk)
+        if not item: return ""
+        items.append(item)
+    val=" / ".join(items)
+    return val if 0<len(val)<=250 and len(set(items))==len(items) else ""
+
+def _staff_summary(text):
+    if not isinstance(text,str) or len(text)>3000 or "?" in text: return {}
+    parts=_summary_parts(text)
+    if len(parts)<3: return {}
+    fields=_labeled("\n".join(parts))
+    label_items=[]
+    naked_items=[]
+    sizes={m[1].upper() for ln in parts if (m:=RECAP_SIZE.fullmatch(ln))}
+    colors={fold(m[1]) for ln in parts if (m:=RECAP_COLOR.match(ln)) and COLOR_RX.fullmatch(fold(m[1]))}
+    if len(sizes)>1 or len(colors)>1: return {}
+    full_names=[]
+    for ln in parts:
+        s=fold(ln)
+        if RECAP_ITEM.match(ln):
+            label_items.append(RECAP_ITEM.sub("",ln))
+            continue
+        if ITEM.search(s) and re.match(r"^(?:(?:\d{1,2}|un|una|dos|tres|cuatro)\s*[x×]?\s+)?(?:henley|polo|short|bermuda|camisa|pantal)",s):
+            naked_items.append(ln)
+            continue
+        route=ROUTE.match(s)
+        if route:
+            value=ln.split(":",1)[1].strip() if ":" in ln else route[1]
+            primary=re.split(r"\s+[-/–]\s+|[,;]",value,maxsplit=1)
+            # A route often combines a department and carrier on one line.
+            city=next((_city(x) for x in primary if _city(x)), "")
+            if not city:
+                suffix=fold(value)
+                known=next((x for x in CITY_WORDS if re.match(re.escape(x)+r"\b",suffix)),"")
+                city=_city(known)
+            if city: fields["departamento"]=city
+            if len(primary)==2 and city and not _city(primary[1]):
+                route_detail=_trim(primary[1],MAX_LABEL)
+                if route_detail: fields["sucursal"]=route_detail
+            elif (carrier:=_shipping(value)):
+                fields["sucursal"]=carrier
+            elif not city and s.startswith(("envio:", "enviar a:", "entrega en:")) and (addr:=_trim(value,MAX_LABEL)):
+                fields["sucursal"]=addr
+            continue
+        if city:=_city(ln): fields.setdefault("departamento",city); continue
+        if ship:=_shipping(ln): fields.setdefault("sucursal",ship); continue
+        if not RECAP_MARKER.match(s) and len(ln.split())<=5 and ln.istitle() and (name:=_name(ln)):
+            full_names.append(name)
+    explicit=bool(fields.get("nombre")) or bool(RECAP_MARKER.match(fold(parts[0])))
+    if explicit and not fields.get("nombre") and len(set(full_names))==1:
+        fields["nombre"]=full_names[0]
+    items=_summary_items("\n".join(label_items+naked_items),next(iter(sizes),""),next(iter(colors),""))
+    if not (explicit and fields.get("nombre") and items and (fields.get("sucursal") or fields.get("departamento"))):
+        return {}
+    fields["pedido"]=items
+    return fields
+
+def latest_staff_summary(rows):
+    for i in range(len(rows)-1,-1,-1):
+        role,value=rows[i][2:]
+        if role!="staff": continue
+        recap=_staff_summary(value)
+        if not recap: continue
+        # Do not apply a stale recap over a customer's later correction,
+        # a different order, or a different labeled recipient or destination.
+        for *_,source,later in rows[i+1:]:
+            if source!="customer": continue
+            s=fold(later)
+            fields=_labeled(later)
+            important=("nombre","departamento","sucursal")
+            if (CANCEL.search(s) or CHANGE.search(s) or
+                any(fields.get(k) and recap.get(k) and fold(fields[k])!=fold(recap[k]) for k in important) or
+                ("\n" in later and "pedido" in s and ITEM.search(s)) or
+                ("?" not in later and _items(later) and _items(later)!=recap["pedido"])):
+                return {}
+        return recap
+    return {}
+
+def whatsapp_profile_phone(page, payload):
+    """Use the provider's linked WA participant, not phone-like chat content or LIDs."""
+    if not re.fullmatch(r"waba_\d{5,30}",page) or not isinstance(payload,dict): return ""
+    identity=payload.get("conv_from")
+    profile=identity.get("id") if isinstance(identity,dict) else None
+    m=re.fullmatch(r"wa_(591[67]\d{7})",profile) if isinstance(profile,str) else None
+    if not m: return ""
+    customers=payload.get("conv_customers")
+    if not isinstance(customers,list): return ""
+    if sum(isinstance(c,dict) and c.get("fb_id")==profile for c in customers)!=1: return ""
+    return "+"+m[1]
