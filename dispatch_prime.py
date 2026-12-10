@@ -90,7 +90,11 @@ def _active(page, cutoff, source):
     if cutoff >= now:
         return [], now
     tag = source.resolve_tag()
-    rows = source.find_active_additions(tag_id=tag, since=since, until=now, max_pages=4)
+    try:
+        rows = source.find_active_additions(tag_id=tag, since=since, until=now, max_pages=4, by_label=True)
+    except SourceUnavailable:
+        # Keep the existing fast, recent view if the broader scan is unavailable.
+        rows = source.find_active_additions(tag_id=tag, since=since, until=now, max_pages=4)
     return [(cid, added, _hash(page,cid), _hash(page,cid,added.isoformat())) for cid,added in rows if cutoff < added], now
 
 def _feed(path, page, cutoff, source):
@@ -121,7 +125,7 @@ def _feed(path, page, cutoff, source):
                     data = source.read_recent_messages(cid)
                     if data.get("success") is not True or data.get("conversation_id") != cid:
                         raise SourceUnavailable("No se pudo verificar el chat etiquetado")
-                    draft=prepare_draft(page,cid,added,data,previous_dispatch=baseline)
+                    draft=prepare_draft(page,cid,added,data,previous_dispatch=baseline,allow_older_recap=True)
                     identity=draft["id"].rsplit("chat-",1)[-1]
                     if not DIGEST.fullmatch(identity):
                         raise SourceUnavailable("No se pudo verificar el borrador")

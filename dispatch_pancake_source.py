@@ -7,6 +7,7 @@ from datetime import datetime, timezone, timedelta
 import json
 import math
 import re
+from time import sleep
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -82,7 +83,7 @@ class PancakeInbox:
             raise SourceUnavailable("Could not resolve a unique dispatch tag")
         return matches[0]
 
-    def find_active_additions(self, *, tag_id, since, until, max_pages=4, only_cid=None):
+    def find_active_additions(self, *, tag_id, since, until, max_pages=4, only_cid=None, by_label=False):
         if type(tag_id) is not int or tag_id < 0 or not 1 <= max_pages <= 10:
             raise ValueError("Invalid scan configuration")
         if since.tzinfo is None or until.tzinfo is None or not timedelta(0) < until - since <= timedelta(hours=24):
@@ -90,8 +91,10 @@ class PancakeInbox:
         marker = None
         out = {}
         for _ in range(max_pages):
-            args = dict(tags=str(tag_id), type="INBOX", order_by="updated_at", fields=FIELDS,
-                        since=math.floor(since.timestamp()), until=math.ceil(until.timestamp()))
+            args = dict(tags=str(tag_id), type="INBOX", order_by="updated_at", fields=FIELDS)
+            # Dates on this API filter by conversation activity, not tag additions.
+            if not by_label:
+                args.update(since=math.floor(since.timestamp()), until=math.ceil(until.timestamp()))
             if marker is not None:
                 args["last_conversation_id"] = marker
             rows = _list(self._get(2, "conversations", **args).get("conversations"))
@@ -127,6 +130,8 @@ class PancakeInbox:
             if not isinstance(nxt, str) or not CONVERSATION.fullmatch(nxt) or nxt == marker:
                 raise SourceUnavailable("Pancake pagination did not advance")
             marker = nxt
+            if by_label:
+                sleep(.25)
         raise SourceUnavailable("Pancake scan incomplete; no checkpoint advanced")
 
     def draft_for_active_tag(self, cid, *, tag_id, added_at, scan_start, scan_end, previous_dispatch=None):

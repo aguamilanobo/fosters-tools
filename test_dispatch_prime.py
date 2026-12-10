@@ -86,7 +86,7 @@ class PrimeTest(unittest.TestCase):
         self.assertEqual(len(loaded),1)
         self.assertEqual(loaded[0]["fields"]["pedido"],"1 × Polo negro L")
         self.source.find_active_additions.assert_called_with(
-            tag_id=11,since=NOW-prime.WINDOW,until=NOW,max_pages=4
+            tag_id=11,since=NOW-prime.WINDOW,until=NOW,max_pages=4,by_label=True
         )
         self.source.read_recent_messages.assert_called_once_with(CID)
 
