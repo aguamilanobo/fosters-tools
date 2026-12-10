@@ -83,6 +83,13 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None, allo
             return fallback()
         recap = latest_staff_summary(scoped)
         delivery = latest_customer_delivery(scoped)
+        earlier_delivery = False
+        if not recap and not delivery:
+            # Logistics or price questions on a later day aren't a new order.
+            # Recover only a strong customer shipping block from the retained
+            # page. A later change, cancellation or new order still blocks it.
+            delivery = latest_customer_delivery(archived, reject_new_order=True)
+            earlier_delivery = bool(delivery)
         if not (recap or delivery):
             return fallback()
         if any(recap.get(k) and delivery.get(k) and fold(recap[k]) != fold(delivery[k])
@@ -92,7 +99,7 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None, allo
         fields.update(recap)
         # A shipping block does not imply which clothes were selected.
         # Reuse the normal, bounded evidence check for any separate item.
-        if delivery and not fields["pedido"]:
+        if delivery and not earlier_delivery and not fields["pedido"]:
             fields["pedido"] = extract_dispatch(scoped).get("pedido", "")
         if not fields["telefono"]:
             fields["telefono"] = whatsapp_profile_phone(page,payload) or ""
