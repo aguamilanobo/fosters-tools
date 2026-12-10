@@ -5,6 +5,7 @@ conversation, approve an order, or enqueue anything from a provider snapshot.
 """
 from datetime import datetime, timezone, timedelta
 import json
+import math
 import re
 import urllib.error
 import urllib.parse
@@ -90,7 +91,7 @@ class PancakeInbox:
         out = {}
         for _ in range(max_pages):
             args = dict(tags=str(tag_id), type="INBOX", order_by="updated_at", fields=FIELDS,
-                        since=int(since.timestamp()))
+                        since=math.floor(since.timestamp()), until=math.ceil(until.timestamp()))
             if marker is not None:
                 args["last_conversation_id"] = marker
             rows = _list(self._get(2, "conversations", **args).get("conversations"))
