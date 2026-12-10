@@ -83,12 +83,14 @@ def _hash(*parts):
 
 def _active(page, cutoff, source):
     now = _utc()
-    since = max(now-WINDOW, cutoff)
-    if since >= now:
+    # Pancake bounds this query by the last conversation update, not the
+    # tag event. Search the full window and apply the launch cutoff to tags.
+    since = now-WINDOW
+    if cutoff >= now:
         return [], now
     tag = source.resolve_tag()
     rows = source.find_active_additions(tag_id=tag, since=since, until=now, max_pages=4)
-    return [(cid, added, _hash(page,cid), _hash(page,cid,added.isoformat())) for cid,added in rows], now
+    return [(cid, added, _hash(page,cid), _hash(page,cid,added.isoformat())) for cid,added in rows if cutoff < added], now
 
 def _feed(path, page, cutoff, source):
     global _last
@@ -108,7 +110,8 @@ def _feed(path, page, cutoff, source):
                         has_more = True
                         break
                     previous=db.execute("SELECT MAX(added) AS dt FROM prime WHERE thread=? AND added<?", (thread,added.isoformat())).fetchone()["dt"]
-                    baseline = max(cutoff,_date(previous)) if previous else cutoff
+                    # A first dispatch can refer to chat messages predating launch.
+                    baseline = _date(previous) if previous else None
                     data = source.read_recent_messages(cid)
                     if data.get("success") is not True or data.get("conversation_id") != cid:
                         raise SourceUnavailable("No se pudo verificar el chat etiquetado")
