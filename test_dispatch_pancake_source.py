@@ -33,6 +33,13 @@ class SourceTest(TestCase):
         self.assertNotIn("messages",self.src._get.call_args.kwargs["fields"])
         self.assertNotIn("customer",self.src._get.call_args.kwargs["fields"])
 
+    def test_provider_receives_both_time_bounds(self):
+        self.src._get = Mock(return_value={"conversations":[]})
+        self.assertEqual(self.src.find_active_additions(**self.range), [])
+        args = self.src._get.call_args.kwargs
+        self.assertEqual(args["since"], int(self.range["since"].timestamp()))
+        self.assertEqual(args["until"], int(self.range["until"].timestamp()))
+
     def test_incomplete_scan_never_reports_partial_success(self):
         self.src._get = Mock(return_value={"conversations":[self.row(("18:10","add"),cid=str(i))
                                                               for i in range(60)]})
