@@ -57,3 +57,36 @@ class TestChatDraft(unittest.TestCase):
         d=prepare_draft(self.page,self.cid,self.stamp,p)
         self.assertEqual(d["status"],"review")
         self.assertFalse(any(d["fields"].values()))
+
+    def test_shopify_checkout_multiple_variants_and_split_carrier(self):
+        content = ("Hola Fosters, quiero hacer mi pedido. Pedido #777:\n"
+                   "1 Henley - celeste talle L\n1 Henley - beige talle L\n1 Henley - azul marino talle L\n"
+                   "Subtotal: 900 Bs\nEnvío Beni: 30 Bs\nNombre: Ana Persona Ficticia\n"
+                   "Celular: +591 70000000\nDepartamento: Beni\nRetirar en:")
+        fields=prepare_draft(self.page,self.cid,self.stamp,self.payload([
+            (3,"customer",content),(8,"staff","Por transporte Copacabana")]))["fields"]
+        self.assertEqual(fields["nombre"],"Ana Persona Ficticia")
+        self.assertEqual(fields["departamento"],"Beni")
+        self.assertEqual(fields["sucursal"],"Copacabana")
+        self.assertEqual(fields["telefono"],"+59170000000")
+        self.assertEqual(fields["pedido"],"1 × Henley celeste L / 1 × Henley beige L / 1 × Henley azul marino L")
+
+    def test_manual_recap_two_shorts_and_names_on_separate_lines(self):
+        p=self.payload([(3,"customer","Me interesa el short en beige, XL"),
+                        (4,"staff","Perfecto, 1 Short beige XL y 1 Short negro XL, ¿de qué ciudad sos?"),
+                        (5,"customer","Soy de Cochabamba. El precio es por los dos"),
+                        (6,"customer","Por los dos"),
+                        (7,"staff","Pasame tu nombre completo"),
+                        (8,"customer","Nombre\nAna Persona Ficticia\nCI: 1234567"),
+                        (9,"staff","Va por El Dorado")])
+        f=prepare_draft(self.page,self.cid,self.stamp,p)["fields"]
+        self.assertEqual(f["pedido"],"1 × Short beige XL / 1 × Short negro XL")
+        self.assertEqual(f["nombre"],"Ana Persona Ficticia")
+        self.assertEqual(f["departamento"],"Cochabamba")
+        self.assertEqual(f["sucursal"],"El Dorado")
+        self.assertEqual(f["ci"],"1234567")
+
+    def test_never_autofills_canceled_checkout(self):
+        p=self.payload([(3,"customer","Quiero hacer mi pedido:\n1 Polo - negro talle L\nNombre: Ana Persona Ficticia\nDepartamento: La Paz"),
+                        (5,"customer","Por favor, no me lo mandes")])
+        self.assertFalse(any(prepare_draft(self.page,self.cid,self.stamp,p)["fields"].values()))

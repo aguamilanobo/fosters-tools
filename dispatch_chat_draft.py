@@ -4,6 +4,7 @@ import re
 from datetime import timedelta
 from dispatch_pancake_source import CONVERSATION, _date, _object
 from dispatch_summary import COLOR, fold, summarize_window
+from dispatch_extraction import CANCEL, extract_dispatch
 
 OPEN = re.compile(
     r"^\s*(?:hola[,! ]+)?(?:quiero|dame|mandame|mandáme|llevo|quisiera|me llevo)"
@@ -53,9 +54,12 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None):
         if not since < when <= added_at or row.get("is_removed") or row.get("is_hidden"):
             continue
         sender = _object(row.get("from"))
-        staff = bool(sender.get("uid") or sender.get("admin_id"))
+        sender_id = sender.get("id")
+        # Some WhatsApp outbounds identify only the connected business page.
+        from_page = isinstance(sender_id,str) and sender_id in (page,page.removeprefix("waba_"))
+        staff = bool(from_page or sender.get("uid") or sender.get("admin_id"))
         bot = sender.get("ai_generated") is True or sender.get("is_automated") is True
-        role = "bot" if bot else "staff" if staff else "customer" if sender.get("id") == customer else None
+        role = "customer" if sender_id == customer else "bot" if bot else "staff" if staff else None
         value = row.get("original_message")
         msgid = row.get("id")
         if not role or not isinstance(value, str) or not isinstance(msgid, str) or not msgid:
@@ -78,10 +82,21 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None):
             starts.append((i,i))
         elif CHOOSE.match(value) and i and rows[i-1][2] != "customer" and CONTEXT_START.search(rows[i-1][3]):
             starts.append((i-1,i))
-    # Multiple competing starts might be one changed order or two purchases.
-    if len(starts) != 1:
+    if any(CANCEL.search(fold(value)) for _,_,role,value in rows if role=="customer"):
         return fallback()
-    first, anchor = starts[0]
-    window = [dict(role=role,text=value) for _,_,role,value in rows[first:]]
-    projection = summarize_window(window, verified_window=True)
-    return result(rows[anchor][1], projection["fields"])
+    if len(starts) > 1:
+        # Explicit checkout blocks can independently establish a single order.
+        suggested=extract_dispatch(rows)
+        if not (suggested.get("pedido") and suggested.get("nombre") and suggested.get("departamento")):
+            return fallback()
+        return result(added_at.isoformat(), dict(EMPTY, **suggested))
+    if len(starts) == 1:
+        first,anchor=starts[0]
+        scoped=rows[first:]
+        window=[dict(role=role,text=value) for _,_,role,value in scoped]
+        projection=summarize_window(window,verified_window=True)
+        suggested=extract_dispatch(scoped)
+        # An explicit checkout or confirmed multi-line order is preferred.
+        return result(rows[anchor][1],dict(projection["fields"], **suggested))
+    suggested = extract_dispatch(rows)
+    return result(added_at.isoformat(), dict(EMPTY, **suggested))
