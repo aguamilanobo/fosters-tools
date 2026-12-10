@@ -95,7 +95,7 @@ class PrimeTest(unittest.TestCase):
         blank=self.feed()[0]
         self.assertFalse(any(blank["fields"].values()))
         with prime._db(self.db) as db:
-            db.execute("DELETE FROM prime_projection_v4")
+            db.execute("DELETE FROM prime_projection_v5")
             db.commit()
         self.source.read_recent_messages.return_value["messages"]=[
             {"id":"new","conversation_id":CID,"page_id":PAGE,"type":"INBOX",
