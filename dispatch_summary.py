@@ -13,7 +13,7 @@ def fold(s: str) -> str:
 PRODUCT = re.compile(r'\b(henleys?|polos?|shorts?|bermudas?|pantalon(?:es)?(?: largos?)?)\b')
 SIZE = re.compile(r'\b(XXL|XL|XS|S|M|L)\b',re.I)
 COLOR = re.compile(r'\b(azul marino|verde claro|azul|negro|negra|blanco|blanca|celeste|beige|crema|arena|ocre|bordo|marron|perla|verde|gris)\b')
-CHOICE = re.compile(r'\b(quiero|dame|mandame|llevo|mejor|cambia|cambiame|elegi|elijo|confirmo|en talle|talle|color|al final|prefiero)\b')
+CHOICE = re.compile(r'\b(quiero|dame|mandame|llevo|mejor|cambia|cambiame|elegi|elijo|confirmo|en talle|en talla|talle|talla|color|al final|prefiero)\b')
 HEDGE = re.compile(r'\b(o|todavia no|estoy viendo|no se|capaz|puede ser cualquiera)\b')
 CITIES={fold(s):s for s in ('Santa Cruz de la Sierra','Santa Cruz','Cochabamba','La Paz','El Alto','Sucre','Potosí','Tarija','Oruro','Trinidad','Cobija','Montero','Chimoré','Warnes','Yacuiba','Sacaba','Quillacollo','Riberalta','Uyuni','Beni','Pando','Chuquisaca')}
 CITIES['santa cruz']='Santa Cruz de la Sierra'
@@ -58,7 +58,7 @@ def summarize_window(messages: list[dict[str, str]], *, verified_window: bool=Fa
             expected=None
             if re.search(r'\b(?:nombre completo|nombre y apellido)\b',s) and '?' in t: expected='name'
             elif re.search(r'\b(?:sucursal|agencia|zona|transporte|direccion|ubicacion)\b',s) and '?' in t: expected='destination'
-            elif re.search(r'\b(?:talle|color|cual|cual de|cual te)\b',s) and '?' in t:
+            elif re.search(r'\b(?:talle|talla|color|cual|cual de|cual te)\b',s) and '?' in t:
                 expected='variant'
                 mentioned=set(product(s))
                 staff_product=next(iter(mentioned)) if len(mentioned)==1 else ''
@@ -73,9 +73,9 @@ def summarize_window(messages: list[dict[str, str]], *, verified_window: bool=Fa
             name=pick_name(NAME_PREFIX.sub('',t))
             if name:
                 fields['nombre']=name; continue
-        # An adjacent city followed by a short, title-cased name is only a
+        # An adjacent city followed by a short, capitalized name is only a
         # suggestion for review, not verified customer identity.
-        if city_precedes and chosen_product and color and size and not fields['nombre'] and t.istitle() and len(t.split()) in (2,3):
+        if city_precedes and chosen_product and color and size and not fields['nombre'] and t[:1].isupper() and len(t.split()) in (2,3):
             suggested=pick_name(t)
             if suggested:
                 fields['nombre']=suggested; review.add('revisar nombre sin confirmar'); continue
@@ -88,7 +88,7 @@ def summarize_window(messages: list[dict[str, str]], *, verified_window: bool=Fa
             fields['sucursal']=t;continue
         ps=product(s)
         colors=[{'negra':'negro','blanca':'blanco'}.get(c,c) for c in COLOR.findall(s)]
-        sizes=[m.group(1).upper() for m in SIZE.finditer(t) if m.group(1).upper() not in {'S','M','L'} or m.group(1).isupper() or re.search(r'\btalle\b|\ben [sml]\b',s)]
+        sizes=[m.group(1).upper() for m in SIZE.finditer(t) if m.group(1).upper() not in {'S','M','L'} or m.group(1).isupper() or re.search(r'\b(?:talle|talla)\b|\ben [sml]\b',s)]
         # Mere requests for availability, price or logistics do not update a confirmed order.
         if '?' in t and not re.search(r'\b(quiero|llevo|mejor|cambia|elijo|confirmo)\b',s): continue
         if not (ps or colors or sizes) or not (CHOICE.search(s) or ask=='variant' or len(s.split())<=4): continue
