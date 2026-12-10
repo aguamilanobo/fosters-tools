@@ -89,3 +89,20 @@ class PrimeTest(unittest.TestCase):
             tag_id=11,since=NOW-prime.WINDOW,until=NOW,max_pages=4
         )
         self.source.read_recent_messages.assert_called_once_with(CID)
+
+    def test_existing_empty_review_backfills_without_changing_id(self):
+        self.source.read_recent_messages.return_value["messages"]=[]
+        blank=self.feed()[0]
+        self.assertFalse(any(blank["fields"].values()))
+        with prime._db(self.db) as db:
+            db.execute("DELETE FROM prime_projection_v2")
+            db.commit()
+        self.source.read_recent_messages.return_value["messages"]=[
+            {"id":"new","conversation_id":CID,"page_id":PAGE,"type":"INBOX",
+             "from":{"id":"buyer"},"original_message":"Quiero hacer mi pedido:\n1 Polo negro talle L\nNombre: Ana Persona Ficticia",
+             "inserted_at":(NOW-timedelta(minutes=5)).isoformat()}]
+        prime._last=None
+        filled=self.feed()[0]
+        self.assertEqual(filled["id"],blank["id"])
+        self.assertEqual(filled["fields"]["pedido"],"1 × Polo negro L")
+        self.assertEqual(filled["fields"]["nombre"],"Ana Persona Ficticia")
