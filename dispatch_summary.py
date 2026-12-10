@@ -44,7 +44,7 @@ def summarize_window(messages: list[dict[str, str]], *, verified_window: bool=Fa
     if re.fullmatch(r'(?:\+591[ -]?)?[67]\d{7}',verified_phone): fields['telefono']=verified_phone
     else: review.add('teléfono no verificado')
     expected=None; staff_product=''; chosen_product=''; size=''; color=''; quantity=1
-    selection_uncertain=False; multiple=False; cancelled=False
+    selection_uncertain=False; multiple=False; cancelled=False; after_city=False
     for msg in messages:
         if not isinstance(msg,dict) or not isinstance(msg.get('text'),str) or msg.get('role') not in {'staff','customer','bot'}:
             review.add('mensaje sin origen verificable'); continue
@@ -53,6 +53,7 @@ def summarize_window(messages: list[dict[str, str]], *, verified_window: bool=Fa
         if len(t)>MAX_TEXT:
             review.add('mensaje extenso para revisar'); continue
         s=fold(t)
+        city_precedes, after_city = after_city, False
         if msg['role'] in {'staff','bot'}:
             expected=None
             if re.search(r'\b(?:nombre completo|nombre y apellido)\b',s) and '?' in t: expected='name'
@@ -67,11 +68,17 @@ def summarize_window(messages: list[dict[str, str]], *, verified_window: bool=Fa
             cancelled=True; continue
         ct=CITY_RE.fullmatch(s)
         if ct:
-            fields['departamento']=CITIES[ct.group(1)];continue
+            fields['departamento']=CITIES[ct.group(1)]; after_city=True; continue
         if NAME_PREFIX.match(t) or ask=='name':
             name=pick_name(NAME_PREFIX.sub('',t))
             if name:
                 fields['nombre']=name; continue
+        # An adjacent city followed by a short, title-cased name is only a
+        # suggestion for review, not verified customer identity.
+        if city_precedes and chosen_product and color and size and not fields['nombre'] and t.istitle() and len(t.split()) in (2,3):
+            suggested=pick_name(t)
+            if suggested:
+                fields['nombre']=suggested; review.add('revisar nombre sin confirmar'); continue
         if DEST_PREFIX.match(t):
             dest=DEST_PREFIX.sub('',t).strip()
             if 2<len(dest)<=120: fields['sucursal']=dest;continue
