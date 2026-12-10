@@ -170,6 +170,7 @@ def extract_dispatch(rows):
     staff_recap=""
     want_name=None
     asked_ship=None
+    asked_ci=None
     variant_options=[]
     buyer_selected=""
     changed_checkout=False
@@ -180,6 +181,7 @@ def extract_dispatch(rows):
             changed_checkout=True
         if role!="customer":
             if PROMPT_NAME.search(s) and not ":" in s and len(s)<=160: want_name=j
+            if len(s)<=150 and re.search(r"\b(?:ci|carnet|cedula|documento)\b",s) and re.search(r"\b(?:nombre|pasame|decime|envia|envie|necesito|requiero|me manda|podria)\b",s): asked_ci=j
             if PROMPT_SHIP.search(s) and ("?" in text or re.search(r"\b(?:decime|indicame|envia|enviame|pasame|dime|mandame)\b",s)):
                 asked_ship=j
             if "?" not in text and re.search(r"\b(?:por transporte|envio por|despacho por|mandamos por|va por|en el dorado|por copacabana|en copacabana|por el dorado|por la agencia)\b",s):
@@ -193,6 +195,8 @@ def extract_dispatch(rows):
             continue
         fields=_labeled(text)
         output.update(fields)
+        if asked_ci is not None and 0<j-asked_ci<=3 and output.get("nombre") and not output.get("ci") and _ci(text) and not _phone(text):
+            output["ci"]=_ci(text)
         city=_city(text.split("\n",1)[0])
         if city: output["departamento"]=city
         explicit_name = re.match(r"^(?:mi nombre(?: completo)? es|me llamo|a nombre de)\s+(.+)$",text.strip(),re.I)
