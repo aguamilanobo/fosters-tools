@@ -106,6 +106,17 @@ class PilotTest(unittest.TestCase):
             self.assertEqual(self.sync().json(),{"result":"no_verified_tag"})
             self.assertEqual(self.pending(),[])
 
+    def test_reuse_existing_token_requires_explicit_opt_in(self):
+        env = {"FOSTERS_DISPATCH_PANCAKE_PAGE_TOKEN":"", "PANCAKE_API_TOKEN":"x"*40,
+               "FOSTERS_DISPATCH_REUSE_PANCAKE_API_TOKEN":"0"}
+        with patch.dict(os.environ, env), patch.object(pilot.PancakeInbox,"_get") as provider:
+            self.assertEqual(self.sync().status_code,503)
+            provider.assert_not_called()
+            with patch.dict(os.environ,{"FOSTERS_DISPATCH_REUSE_PANCAKE_API_TOKEN":"1"}):
+                provider.side_effect = [
+                    {"tags":[{"id":17,"text":"Prep. despacho"}]}, {"conversations":[]}]
+                self.assertEqual(self.sync().json(),{"result":"no_verified_tag"})
+
     def test_expired_window_uses_no_api(self):
         with patch.dict(os.environ,{"FOSTERS_DISPATCH_PILOT_START":"2026-12-07T17:00:00Z"}), \
                 patch.object(pilot.PancakeInbox,"_get") as provider:
