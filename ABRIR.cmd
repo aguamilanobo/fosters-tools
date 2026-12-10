@@ -38,7 +38,7 @@ if not exist "package\chunk08.b64" goto PACKAGE_ERROR
 copy /b "package\chunk01.b64"+"package\chunk02.b64"+"package\chunk03.b64"+"package\chunk04.b64"+"package\chunk05.b64"+"package\chunk06.b64"+"package\chunk07.b64"+"package\chunk08.b64" "package\release.b64" >nul
 if errorlevel 1 goto PACKAGE_ERROR
 
-powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $b64=[IO.File]::ReadAllText('%CD%\package\release.b64').Trim(); [IO.File]::WriteAllBytes('%CD%\package\release.zip',[Convert]::FromBase64String($b64)); $h=(Get-FileHash '%CD%\package\release.zip' -Algorithm SHA256).Hash.ToLower(); if($h -ne '2f7f3414036f728f22631a69171ba57771ea3b6210609a2b77c96bbf0833f279'){ throw ('Hash invalido: '+$h) }; Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead('%CD%\package\release.zip'); $z.Dispose()"
+powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $b64=[IO.File]::ReadAllText('%CD%\package\release.b64').Trim(); [IO.File]::WriteAllBytes('%CD%\package\release.zip',[Convert]::FromBase64String($b64)); $h=(Get-FileHash '%CD%\package\release.zip' -Algorithm SHA256).Hash.ToLower(); if($h -ne '657685ada1ef85b9ab8d6c5c279d43658f15d98e53fb3975365204520ae4404c'){ throw ('Hash invalido: '+$h) }; Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead('%CD%\package\release.zip'); $z.Dispose()"
 if errorlevel 1 goto PACKAGE_ERROR
 
 if exist "runtime_new" rmdir /s /q "runtime_new"
