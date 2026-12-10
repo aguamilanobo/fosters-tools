@@ -1,0 +1,225 @@
+"""Bounded dispatch suggestions from checkout blocks and verified chat turns."""
+import re
+from dispatch_summary import CITIES, CITY_RE, fold, pick_name
+
+COLORS = (
+    "azul marino", "verde claro", "azul noche", "blanco perla",
+    "celeste", "negro", "negra", "blanco", "blanca", "arena", "crema", "beige", "gris",
+    "marron", "verde", "azul", "perla", "ocre", "bordo", "navy"
+)
+ITEM = re.compile(r"\b(henleys?|camisas?(?: henley)?|polos?|shorts?|bermudas?|pantalones?|pantalon)\b")
+COLOR_RX = re.compile(r"\b(" + "|".join(COLORS) + r")\b")
+SIZ = re.compile(r"\b(?:(?:talle|talla)\s*[:=-]?\s*|en\s+)(xxl|xl|xs|s|m|l)\b"
+                 r"|(?:[,/\-]\s*|\s+)(xxl|xl|xs|s|m|l)\s*[\s.!]*$")
+CANCEL = re.compile(r"\b(?:cancela(?:me|r|do)?(?: el pedido)?|no (?:me )?(?:lo )?(?:mandes|envies)|no quiero (?:comprar|el pedido)|ya no (?:lo )?quiero)\b")
+CHANGE = re.compile(r"\b(?:mejor|cambia(?:me|lo)?|corrijo|al final|prefiero|en vez de)\b")
+LINES = re.compile(r"[\r\n]+")
+PROMPT_NAME = re.compile(r"\b(?:nombre completo|nombre y apellido|datos del destinatario)\b")
+PROMPT_SHIP = re.compile(r"\b(?:sucursal|agencia|terminal|transporte|direccion|ubicacion)\b")
+BAD_SHIP = re.compile(r"\b(?:cuando|cuanto|cuesta|precio|podes|podria|cual|cuales|o bien|por confirmar|avisa)\b")
+MAX_LABEL = 125
+
+def _trim(value, limit):
+    value = " ".join(value.strip(" :;*•\t").split())
+    return value if 0 < len(value) <= limit else ""
+
+def _city(value):
+    s = fold(value).strip(" ,.!:;")
+    d = {
+        "el alto": "La Paz", "trinidad": "Beni", "riberalta": "Beni",
+        "sucre": "Chuquisaca", "cobija": "Pando", "sacaba": "Cochabamba",
+        "quillacollo": "Cochabamba", "chimore": "Cochabamba", "uyuni": "Potosí",
+        "yacuiba": "Tarija", "montero": "Santa Cruz de la Sierra", "warnes": "Santa Cruz de la Sierra",
+    }
+    m = CITY_RE.fullmatch(s)
+    if m:
+        s = m[1]
+    else:
+        # Match an explicitly stated place, not a passing mention.
+        starts = re.match(r"^(?:soy de|estoy en|vivo en|para|envio a|envio para)\s+(.+)", s)
+        if not starts: return ""
+        matches = [place for place in CITIES if re.match(re.escape(place) + r"\b", starts[1])]
+        if not matches: return ""
+        s = max(matches,key=len)
+    return d.get(s, CITIES.get(s, ""))
+
+def _phone(s):
+    s = re.sub(r"[\s()-]+", "", s)
+    return s if re.fullmatch(r"(?:(?:\+?591))?[67]\d{7}", s) else ""
+
+def _ci(s):
+    s = s.strip()
+    return s if re.fullmatch(r"\d{5,12}(?:[- ](?:\d[A-Z]|[A-Z]{1,3}))?", s, re.I) else ""
+
+def _name(s):
+    if not s or not all(c not in s for c in ("?", "!", "@", ":")):
+        return ""
+    n = pick_name(s)
+    if re.search(r"\b(?:buenas|tardes|buenos|dias|muchas|por|todo|correcto|perfecto|si|genial|porfa|ok|podria|seria|que|mucho|gracias)\b",fold(n)):
+        return ""
+    return n
+
+def _item(value):
+    s = fold(value).strip(" *•-")
+    products = list(ITEM.finditer(s))
+    colors = list(COLOR_RX.finditer(s))
+    if len(products) != 1 or len(colors) != 1:
+        return ""
+    size = SIZ.search(s)
+    adjacent = re.match(r"^[\s,/:=-]+(xxl|xl|xs|s|m|l)\b", s[colors[0].end():])
+    if not size and not adjacent: return ""
+    if size and adjacent and (size[1] or size[2]) != adjacent[1]: return ""
+    p = products[0][0]
+    if p.startswith(("henley","camisa")): label = "Henley" if "henley" in p else ""
+    elif p.startswith(("short","bermuda")): label = "Short"
+    elif p.startswith("polo"): label = "Polo"
+    else: label = "Pantalón"
+    if not label:
+        return ""
+    q = re.search(r"\b(\d{1,2}|un|una|dos|tres|cuatro)\s*[x×]?\s*$", s[:products[0].start()])
+    quantity = 1 if not q else int(q[1]) if q[1].isdigit() else {"un":1,"una":1,"dos":2,"tres":3,"cuatro":4}[q[1]]
+    if not 1 <= quantity <= 50:
+        return ""
+    color = {"negra":"negro","blanca":"blanco","navy":"azul marino"}.get(colors[0][0], colors[0][0])
+    sz = ((size[1] or size[2]) if size else adjacent[1]).upper()
+    return f"{quantity} × {label} {color} {sz}"
+
+def _items(text, checkout=False):
+    parts = re.split(r"[\r\n;]+|\s+(?:y|más|\+)\s+(?=(?:\d{1,2}\s*[x×]?\s*|un(?:a)?\s+|otro\s+)?(?:henley|polo|short|bermuda|camisa|pantal))", text, flags=re.I)
+    out = []
+    for part in parts:
+        s = re.sub(r"^[^\w]+","",fold(part))
+        if not ITEM.search(s):
+            continue
+        if checkout and not re.match(r"^[\s>*•-]*(?:\d{1,2}\s*[x×]?\s*|un(?:a)?\s+)?(?:henley|polo|short|bermuda|camisa|pantal)", s):
+            continue
+        x = _item(part)
+        if not x:
+            # Never silently drop part of an explicitly enumerated order.
+            return ""
+        out.append(x)
+    value = " / ".join(out)
+    return value if 0 < len(value) <= 250 and len(set(out)) == len(out) else ""
+
+def _shipping(value):
+    s=fold(value)
+    if "?" in value or BAD_SHIP.search(s):
+        return ""
+    candidate=re.search(r"\b(?:sucursal|agencia|terminal|copacabana|el dorado|zona|barrio|avenida|calle)\b",s)
+    if not candidate:
+        return ""
+    # Staff often append payment or timing to the carrier confirmation.
+    found=re.search(r"\b(?:copacabana|el dorado)\b",s)
+    if found:
+        return "Copacabana" if found[0]=="copacabana" else "El Dorado"
+    if re.match(r"^(?:sucursal|agencia|terminal|zona|barrio|calle|avenida)",s):
+        return _trim(value,MAX_LABEL)
+    return ""
+
+def _labeled(text):
+    out = {}
+    pending = ""
+    for line in LINES.split(text):
+        line = line.strip(" \t*•_")
+        if not line: continue
+        if ":" in line:
+            key, data = line.split(":",1)
+            key = fold(key)
+        else:
+            key, data = fold(line), ""
+        normal = ""
+        if key in {"nombre","nombre completo","nombre y apellido","destinatario","a nombre de"}: normal="nombre"
+        if key in {"ci","c i","c.i.","cedula","carnet","documento"}: normal="ci"
+        if key in {"telefono","celular","whatsapp","numero de contacto","numero de celular"}: normal="telefono"
+        if key in {"departamento","ciudad","destino","departamento/ciudad","departamento / ciudad"}: normal="departamento"
+        if key in {"direccion","direccion de envio","ubicacion","zona","direccion de entrega","sucursal","agencia","transporte","barrio","recoger en","retiro en","entrega en","recojo en","recibir en","envio a","punto de entrega","retirar en","recoger por","recojer en","recoger en sucursal","entregar en","agencia de retiro","envio en"}: normal="sucursal"
+        if not normal:
+            if not pending: continue
+            normal,data=pending,line
+        if not data.strip():
+            pending=normal
+            continue
+        pending=""
+        v=data.strip()
+        if normal=="nombre": v=_name(v)
+        elif normal=="departamento": v=_city(v)
+        elif normal=="telefono": v=_phone(v)
+        elif normal=="ci": v=_ci(v)
+        else:
+            # Bare location URLs are tied to an explicit delivery field.
+            v=_trim(v,MAX_LABEL)
+            if fold(v) in {"n/a","na","sin indicar","ninguna","no","-","no aplica","por definir","pendiente"}: v=""
+        if v: out[normal]=v
+    return out
+
+def extract_dispatch(rows):
+    """Extract only explicit evidence; absent/conflicting fields remain for review."""
+    checkout = []
+    for i,(_,_,role,value) in enumerate(rows):
+        s=fold(value)
+        if role=="customer" and "\n" in value and "pedido" in s and ("nombre:" in s or "subtotal" in s or "talle" in s):
+            items = _items(value,checkout=True)
+            if items: checkout.append((i,items))
+    if len(checkout)>1:
+        if len({x[1] for x in checkout})>1: return {}
+    begin=checkout[-1][0] if checkout else 0
+    scoped=rows[begin:]
+    if any(CANCEL.search(fold(v)) for *_,role,v in scoped if role=="customer"):
+        return {}
+    output = {}
+    staff_recap=""
+    want_name=None
+    asked_ship=None
+    variant_options=[]
+    buyer_selected=""
+    changed_checkout=False
+    for j,(_,_,role,text) in enumerate(scoped):
+        if not text or len(text)>5000: continue
+        s=fold(text)
+        if checkout and j and role=="customer" and CHANGE.search(s) and (ITEM.search(s) or COLOR_RX.search(s) or SIZ.search(s)):
+            changed_checkout=True
+        if role!="customer":
+            if PROMPT_NAME.search(s) and not ":" in s and len(s)<=160: want_name=j
+            if PROMPT_SHIP.search(s) and ("?" in text or re.search(r"\b(?:decime|indicame|envia|enviame|pasame|dime|mandame)\b",s)):
+                asked_ship=j
+            if "?" not in text and re.search(r"\b(?:por transporte|envio por|despacho por|mandamos por|va por|en el dorado|por copacabana|en copacabana|por el dorado|por la agencia)\b",s):
+                ship = _shipping(text)
+                if ship and not output.get("sucursal"): output["sucursal"]=ship
+            if re.match(r"^(?:perfecto|correcto|listo|confirmado|entonces|te confirmo|quedamos)\b",s):
+                # Strip a trailing price/logistics question, but not order lines.
+                rec=re.split(r"\b(?:de que ciudad|a que ciudad|precio|total|bs)\b",fold(text),1)[0]
+                found=_items(rec)
+                if found: staff_recap=found
+            continue
+        fields=_labeled(text)
+        output.update(fields)
+        city=_city(text.split("\n",1)[0])
+        if city: output["departamento"]=city
+        explicit_name = re.match(r"^(?:mi nombre(?: completo)? es|me llamo|a nombre de)\s+(.+)$",text.strip(),re.I)
+        if explicit_name and _name(explicit_name[1]): output["nombre"]=_name(explicit_name[1])
+        if want_name is not None and 0<j-want_name<=3 and not fields.get("nombre") and not output.get("nombre"):
+            candidate=_name(text) if "\n" not in text else ""
+            if candidate and sum(w[:1].isupper() for w in candidate.split())>=2:
+                output["nombre"]=candidate
+        if asked_ship is not None and 0<j-asked_ship<=3 and not fields.get("sucursal"):
+            shipped=_shipping(text)
+            if shipped: output["sucursal"]=shipped
+            if re.fullmatch(r"https://(?:maps\.app\.goo\.gl/[\w-]+|(?:www\.)?google\.com/maps/[^\s]+)",text):
+                output["sucursal"]=_trim(text,MAX_LABEL)
+        if "?" not in text and not re.search(r"\b(?:precio|cuanto|tienen|disponible|tambien|o|capaz|tal vez)\b",s):
+            item=_items(text)
+            if item and (re.search(r"\b(?:quiero|llevo|elijo|confirmo|dame|manda|me quedo|prefiero)\b",s)
+                         or re.match(r"^(?:\d{1,2}\s*[x×]?\s*)?(?:polo|henley|short|bermuda|pantal)",s)):
+                if CHANGE.search(s): variant_options=[item]
+                elif item not in variant_options: variant_options.append(item)
+                buyer_selected=item
+        if staff_recap and re.search(r"^(?:si\b|correcto\b|confirmo\b|perfecto\b|dale\b|(?:precio\s+)?por los dos\b|por las dos\b|los dos\b|ambos\b)",s) and "?" not in text:
+            # A recognized acknowledgment ties the suggested recap to the buyer.
+            if " / " not in staff_recap or re.search(r"\b(?:dos|ambos|ambas)\b",s):
+                variant_options=[staff_recap]
+                buyer_selected=staff_recap
+    if checkout:
+        if not changed_checkout: output["pedido"]=checkout[-1][1]
+        elif buyer_selected and len(variant_options)==1: output["pedido"]=buyer_selected
+    elif len(variant_options)==1: output["pedido"]=buyer_selected
+    return output
