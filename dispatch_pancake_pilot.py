@@ -33,7 +33,9 @@ def _pilot_config(request, read_only=False):
     path, account, page, ingest, read = _settings()
     secret = os.getenv("FOSTERS_DISPATCH_PILOT_SECRET", "")
     token = os.getenv("FOSTERS_DISPATCH_PANCAKE_PAGE_TOKEN", "")
-    if len(secret) < 32 or not secret.isascii() or secret in (ingest, read, token):
+    if not token and os.getenv("FOSTERS_DISPATCH_REUSE_PANCAKE_API_TOKEN") == "1":
+        token = os.getenv("PANCAKE_API_TOKEN", "")
+    if not token or token in (ingest, read) or len(secret) < 32 or not secret.isascii() or secret in (ingest, read, token):
         raise HTTPException(503, "Dispatch pilot disabled")
     headers = request.headers.getlist("Authorization")
     if len(headers) != 1 or not hmac.compare_digest(headers[0].encode(), ("Bearer " + (read if read_only else secret)).encode()):
@@ -128,7 +130,7 @@ def _run(path, account, page, cid, tag, baseline, source):
         response = source.read_recent_messages(cid)
         if response.get("success") is not True or response.get("conversation_id") != cid:
             raise SourceUnavailable("Pancake messages did not match owned conversation")
-        draft = prepare_draft(page, cid, added, response)
+        draft = prepare_draft(page, cid, added, response, previous_dispatch=baseline)
         if _latest(source, cid, tag, baseline) != added:
             return {"result": "no_verified_tag"}
         return _save(path, account, page, scope, draft)
