@@ -4,7 +4,7 @@ import re
 from datetime import timedelta
 from dispatch_pancake_source import CONVERSATION, _date, _object
 from dispatch_summary import COLOR, fold, summarize_window
-from dispatch_extraction import CANCEL, extract_dispatch, latest_staff_summary, whatsapp_profile_phone
+from dispatch_extraction import CANCEL, extract_dispatch, latest_customer_delivery, latest_staff_summary, whatsapp_profile_phone
 
 OPEN = re.compile(
     r"^\s*(?:hola[,! ]+)?(?:quiero|dame|mandame|mandáme|llevo|quisiera|me llevo)"
@@ -69,7 +69,7 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None, allo
         (rows if when > since else archived).append((when, msgid, role, value.strip()))
     if not rows and archived:
         # Newly tagged old chats get a draft even when the recap is stale.
-        # Only prefill a verified staff recap, never extrapolate across orders.
+        # Prefill only a verified staff recap or the customer's explicit shipping block.
         directions = {1 if b[0] > a[0] else -1 for a,b in zip(archived, archived[1:]) if a[0] != b[0]}
         if len(directions) > 1 or (not directions and len(archived) > 1):
             return fallback()
@@ -82,9 +82,18 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None, allo
                for _,_,role,value in scoped):
             return fallback()
         recap = latest_staff_summary(scoped)
-        if not recap:
+        delivery = latest_customer_delivery(scoped)
+        if not (recap or delivery):
             return fallback()
-        fields = dict(EMPTY, **recap)
+        if any(recap.get(k) and delivery.get(k) and fold(recap[k]) != fold(delivery[k])
+               for k in ('nombre','departamento')):
+            return fallback()
+        fields = dict(EMPTY, **delivery)
+        fields.update(recap)
+        # A shipping block does not imply which clothes were selected.
+        # Reuse the normal, bounded evidence check for any separate item.
+        if delivery and not fields["pedido"]:
+            fields["pedido"] = extract_dispatch(scoped).get("pedido", "")
         if not fields["telefono"]:
             fields["telefono"] = whatsapp_profile_phone(page,payload) or ""
         return result(added_at.isoformat(),fields)
