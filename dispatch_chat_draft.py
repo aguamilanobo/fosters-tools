@@ -54,9 +54,12 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None):
         if not since < when <= added_at or row.get("is_removed") or row.get("is_hidden"):
             continue
         sender = _object(row.get("from"))
-        staff = bool(sender.get("uid") or sender.get("admin_id"))
+        sender_id = sender.get("id")
+        # Some WhatsApp outbounds identify only the connected business page.
+        from_page = isinstance(sender_id,str) and sender_id in (page,page.removeprefix("waba_"))
+        staff = bool(from_page or sender.get("uid") or sender.get("admin_id"))
         bot = sender.get("ai_generated") is True or sender.get("is_automated") is True
-        role = "bot" if bot else "staff" if staff else "customer" if sender.get("id") == customer else None
+        role = "customer" if sender_id == customer else "bot" if bot else "staff" if staff else None
         value = row.get("original_message")
         msgid = row.get("id")
         if not role or not isinstance(value, str) or not isinstance(msgid, str) or not msgid:
