@@ -11,7 +11,7 @@ Variables nuevas:
 - `FOSTERS_DISPATCH_PILOT_CONVERSATION`: ID real devuelto por la API para el hilo de prueba propio, no el teléfono.
 - `FOSTERS_DISPATCH_PILOT_TAG_ID`: número correspondiente al rótulo exacto documentado por la configuración local, `Prep. despacho`. El servidor valida ID y texto contra la API.
 - `FOSTERS_DISPATCH_PILOT_START`: instante UTC ISO 8601 con `Z`, previo a la nueva aplicación de la etiqueta y no mayor a 24 h de antigüedad. Elegirlo con la etiqueta inicialmente ausente.
-- `FOSTERS_DISPATCH_PANCAKE_PAGE_TOKEN`: credencial de página del servicio, nunca en equipo cliente ni logs. Usar token existente antes de considerar regeneración: regenerar invalidaría el anterior.
+- `FOSTERS_DISPATCH_PANCAKE_PAGE_TOKEN`: credencial de página del servicio, nunca en equipo cliente ni logs. Si no se define un token dedicado, `FOSTERS_DISPATCH_REUSE_PANCAKE_API_TOKEN=1` autoriza reutilizar la variable de servidor `PANCAKE_API_TOKEN`. No se copia el valor al cliente. Regenerar un token invalidaría el anterior.
 - `FOSTERS_DISPATCH_PILOT_SECRET`: bearer dedicado para sincronizar, al menos 32 caracteres ASCII y distinto de lectura, ingreso y token de proveedor. Generar aleatoriamente. El cliente local usa solo el bearer de lectura.
 
 ## Prueba controlada
