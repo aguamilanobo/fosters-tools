@@ -20,7 +20,7 @@ CHOOSE = re.compile(r"^\s*(?:quiero|llevo|dame|mandame)\s+(?:la |el )?\w+\s+en\s
 EMPTY = {k: "" for k in ("nombre", "ci", "departamento", "sucursal", "telefono", "pedido")}
 
 
-def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None):
+def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None, allow_older_recap=False):
     """Provider message order is checked; timestamps bound the candidate.
 
     If no usable start can be found, retain only a blank review card anchored
@@ -46,12 +46,14 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None):
     if not isinstance(messages, list) or len(messages) > 32:
         return fallback()
     rows = []
+    archived = []
+    archived_since = added_at - timedelta(days=7) if allow_older_recap and previous_dispatch is None else since
     for item in messages:
         row = _object(item)
         if row.get("conversation_id") != cid or row.get("page_id") != page or row.get("type") != "INBOX":
             return fallback()
         when = _date(row.get("inserted_at"))
-        if not since < when <= added_at or row.get("is_removed") or row.get("is_hidden"):
+        if not archived_since < when <= added_at or row.get("is_removed") or row.get("is_hidden"):
             continue
         sender = _object(row.get("from"))
         sender_id = sender.get("id")
@@ -64,7 +66,28 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None):
         msgid = row.get("id")
         if not role or not isinstance(value, str) or not isinstance(msgid, str) or not msgid:
             continue
-        rows.append((when, msgid, role, value.strip()))
+        (rows if when > since else archived).append((when, msgid, role, value.strip()))
+    if not rows and archived:
+        # Newly tagged old chats get a draft even when the recap is stale.
+        # Only prefill a verified staff recap, never extrapolate across orders.
+        directions = {1 if b[0] > a[0] else -1 for a,b in zip(archived, archived[1:]) if a[0] != b[0]}
+        if len(directions) > 1 or (not directions and len(archived) > 1):
+            return fallback()
+        if directions == {-1}:
+            archived.reverse()
+        # Bound the old recap and any corrections to the final conversation day.
+        horizon = archived[-1][0] - timedelta(hours=24)
+        scoped = [r for r in archived if horizon < r[0]]
+        if any(role == 'customer' and (CANCEL.search(fold(value)) or re.search(r'\bcancelo\b', fold(value)))
+               for _,_,role,value in scoped):
+            return fallback()
+        recap = latest_staff_summary(scoped)
+        if not recap:
+            return fallback()
+        fields = dict(EMPTY, **recap)
+        if not fields["telefono"]:
+            fields["telefono"] = whatsapp_profile_phone(page,payload) or ""
+        return result(added_at.isoformat(),fields)
     if not rows:
         return fallback()
     directions = {1 if b[0] > a[0] else -1 for a,b in zip(rows, rows[1:]) if a[0] != b[0]}
