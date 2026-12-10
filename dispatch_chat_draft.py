@@ -12,7 +12,7 @@ OPEN = re.compile(
 )
 EXPLICIT_VARIANT = re.compile(
     r"^(?:1\s+)?(?:henley|polo|short|bermuda)\s+("
-    + COLOR.pattern + r")\s+(?:(?:en\s+)?talle\s+|en\s+)(?:xxl|xl|xs|s|m|l)[.!]?$"
+    + COLOR.pattern + r")\s+(?:(?:en\s+)?(?:talle|talla)\s+|en\s+)(?:xxl|xl|xs|s|m|l)[.!]?$"
 )
 CONTEXT_START = re.compile(r"(?:talle|talla).{0,25}color|color.{0,25}(?:talle|talla)", re.IGNORECASE)
 CHOOSE = re.compile(r"^\s*(?:quiero|llevo|dame|mandame)\s+(?:la |el )?\w+\s+en\s+[smlx]{1,3}\b", re.IGNORECASE)
@@ -45,7 +45,7 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None):
     if not isinstance(messages, list) or len(messages) > 32:
         return fallback()
     rows = []
-    for item in reversed(messages):
+    for item in messages:
         row = _object(item)
         if row.get("conversation_id") != cid or row.get("page_id") != page or row.get("type") != "INBOX":
             return fallback()
@@ -61,8 +61,13 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None):
         if not role or not isinstance(value, str) or not isinstance(msgid, str) or not msgid:
             continue
         rows.append((when, msgid, role, value.strip()))
-    if not rows or any(b[0] < a[0] for a,b in zip(rows, rows[1:])):
+    if not rows:
         return fallback()
+    directions = {1 if b[0] > a[0] else -1 for a,b in zip(rows, rows[1:]) if a[0] != b[0]}
+    if len(directions) > 1 or (not directions and len(rows) > 1):
+        return fallback()
+    if directions == {-1}:
+        rows.reverse()
     starts = []
     for i, (_, _, role, value) in enumerate(rows):
         if role != "customer" or "?" in value:
