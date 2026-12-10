@@ -3,12 +3,16 @@ import hashlib
 import re
 from datetime import timedelta
 from dispatch_pancake_source import CONVERSATION, _date, _object
-from dispatch_summary import summarize_window
+from dispatch_summary import COLOR, fold, summarize_window
 
 OPEN = re.compile(
     r"^\s*(?:hola[,! ]+)?(?:quiero|dame|mandame|mandáme|llevo|quisiera|me llevo)"
     r"\s+(?:\d{1,2}|un|una|dos|tres|cuatro)\s+(?:henleys?|polos?|shorts?|bermudas?)\b",
     re.IGNORECASE,
+)
+EXPLICIT_VARIANT = re.compile(
+    r"^(?:1\s+)?(?:henley|polo|short|bermuda)\s+("
+    + COLOR.pattern + r")\s+(?:(?:en\s+)?talle\s+|en\s+)(?:xxl|xl|xs|s|m|l)[.!]?$"
 )
 CONTEXT_START = re.compile(r"(?:talle|talla).{0,25}color|color.{0,25}(?:talle|talla)", re.IGNORECASE)
 CHOOSE = re.compile(r"^\s*(?:quiero|llevo|dame|mandame)\s+(?:la |el )?\w+\s+en\s+[smlx]{1,3}\b", re.IGNORECASE)
@@ -64,6 +68,8 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None):
         if role != "customer" or "?" in value:
             continue
         if OPEN.match(value) and not (i and rows[i-1][2] == "customer" and OPEN.match(rows[i-1][3])):
+            starts.append((i,i))
+        elif EXPLICIT_VARIANT.fullmatch(fold(value)):
             starts.append((i,i))
         elif CHOOSE.match(value) and i and rows[i-1][2] != "customer" and CONTEXT_START.search(rows[i-1][3]):
             starts.append((i-1,i))
