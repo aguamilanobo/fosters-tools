@@ -38,14 +38,18 @@ class TestChatDraft(unittest.TestCase):
         self.assertEqual(d["fields"]["nombre"],"")
 
     def test_split_explicit_variant_city_and_unlabeled_name(self):
-        p=self.payload([(3,"customer","Polo negro talle L"),(4,"customer","Cochabamba"),
-                        (6,"customer","Mateo Prueba")])
+        p=self.payload([(3,"customer","Polo negro talla L"),(4,"customer","Cochabamba"),
+                        (6,"customer","Mateo prueba")])
         fields=prepare_draft(self.page,self.cid,self.stamp,p)["fields"]
         self.assertEqual(fields["pedido"],"1 × Polo negro L")
-        self.assertEqual(fields["nombre"],"Mateo Prueba")
+        self.assertEqual(fields["nombre"],"Mateo prueba")
         self.assertEqual(fields["departamento"],"Cochabamba")
-        p["messages"][0]["original_message"]="La Paz"
+        p["messages"].reverse() # live WhatsApp API delivered oldest first
+        self.assertEqual(prepare_draft(self.page,self.cid,self.stamp,p)["fields"], fields)
+        p["messages"][2]["original_message"]="La Paz"
         self.assertEqual(prepare_draft(self.page,self.cid,self.stamp,p)["fields"]["nombre"],"")
+        p["messages"][0], p["messages"][1] = p["messages"][1], p["messages"][0]
+        self.assertFalse(any(prepare_draft(self.page,self.cid,self.stamp,p)["fields"].values()))
 
     def test_ambiguous_admission_is_blank_review(self):
         p=self.payload([(3,"customer","Quiero una Henley negra en L"),(4,"staff","Perfecto"),
