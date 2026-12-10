@@ -49,6 +49,19 @@ class TestDeliveryBlock(unittest.TestCase):
              msg(2,"customer",OLD+timedelta(minutes=1),"Cancelo el pedido")),allow_older_recap=True)
         self.assertFalse(any(a["fields"].values()))
         self.assertFalse(any(b["fields"].values()))
+    def test_full_shipping_two_days_before_last_activity_stays_available(self):
+        older=OLD-timedelta(days=2)
+        p=payload(msg(1,"customer",older,SHIP),msg(2,"customer",OLD,"¿Cuánto es el total?"))
+        f=prepare_draft(PAGE,CID,FRESH,p,allow_older_recap=True)["fields"]
+        self.assertEqual(f["nombre"],"Mateo Ríos")
+        self.assertEqual(f["pedido"],"")
+
+    def test_preceding_address_not_reused_for_a_new_order(self):
+        older=OLD-timedelta(days=2)
+        p=payload(msg(1,"customer",older,SHIP),msg(2,"customer",OLD,"Quiero 1 polo negro talle L"))
+        f=prepare_draft(PAGE,CID,FRESH,p,allow_older_recap=True)["fields"]
+        self.assertFalse(any(f.values()))
+
     def test_pending_v3_review_backfills_same_id_but_never_reopens_printed(self):
         old=OldChatDispatch()
         provider=old.provider()

@@ -225,7 +225,7 @@ def customer_shipping_block(value):
     return dict(nombre=name,departamento=city,sucursal=shipment,telefono=phone,**({"ci":ci} if ci else {}))
 
 
-def latest_customer_delivery(rows):
+def latest_customer_delivery(rows, *, reject_new_order=False):
     """Do not recover an old recipient over a later conflicting request."""
     deliveries=[(i,fields) for i,(_,_,role,text) in enumerate(rows)
                 if role=="customer" and (fields:=customer_shipping_block(text))]
@@ -237,6 +237,10 @@ def latest_customer_delivery(rows):
         s=fold(text)
         labels=_labeled(text)
         city=_city(text)
+        if reject_new_order and (
+            (("\n" in text and "pedido" in s and ITEM.search(s)) or
+             (not "?" in text and _items(text) and re.match(r"^(?:quiero|llevo|elijo|confirmo|dame|manda|me quedo|prefiero)\b",s)))):
+            return {}
         if city and city != chosen.get("departamento"):
             return {}
         if re.match(r"^(?:envieme|enviame|mande|mandame|enviar)\s+por\b",s) and not customer_shipping_block(text):
