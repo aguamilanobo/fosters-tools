@@ -1,0 +1,76 @@
+from datetime import datetime, timedelta, timezone
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import dispatch_prime as prime
+from dispatch_tag_queue import router
+
+app=FastAPI()
+app.include_router(router)
+BASE="/dispatch/pancake/prime/"
+PAGE="waba_12345"
+CID="waba_12345_ownedtest"
+NOW=datetime(2026,12,10,16,40,tzinfo=timezone.utc)
+BODY={"nombre":"Mateo prueba","departamento":"Cochabamba","sucursal":"Agencia Centro","pedido":"1 Polo negro L"}
+
+class PrimeTest(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+        self.db=str(Path(tmp.name)/"prime.sqlite")
+        self.source=Mock()
+        self.source.resolve_tag.return_value=11
+        self.source.find_active_additions.return_value=[(CID,NOW-timedelta(minutes=1))]
+        self.source.read_recent_messages.return_value={
+            "success":True,"conversation_id":CID,"conv_from":{"id":"buyer"},
+            "messages":[{"id":str(i),"conversation_id":CID,"page_id":PAGE,"type":"INBOX",
+                         "from":{"id":"buyer"},"original_message":t,"inserted_at":(NOW-timedelta(minutes=5-i)).isoformat()}
+                         for i,t in enumerate(["Polo negro talla L","Cochabamba","Mateo prueba"])]}
+        self.now=NOW
+        for ctx in [
+            patch.object(prime,"_last",None),
+            patch.object(prime,"_utc",side_effect=lambda:self.now),
+            patch.object(prime,"_config",return_value=(self.db,PAGE,NOW-timedelta(hours=1),self.source)),
+            patch.dict(os.environ,{"FOSTERS_DISPATCH_PRIME_ENABLED":"1","FOSTERS_DISPATCH_PRIME_KEY":"r"*43})]:
+            ctx.start(); self.addCleanup(ctx.stop)
+        self.c=TestClient(app); self.auth={"Authorization":"Bearer "+"r"*43}
+    def feed(self):
+        return self.c.get(BASE+"pending",headers=self.auth).json()["items"]
+    def reserve(self,row,fields=BODY):
+        return self.c.post(BASE+"reserve",json=[{"id":row["id"],"fields":fields}],headers=self.auth)
+    def test_end_to_end_edit_confirmation_spool_marker_and_restart(self):
+        first=self.feed()
+        self.assertEqual(len(first),1)
+        row=first[0]
+        self.assertEqual(row["fields"]["pedido"],"1 × Polo negro L")
+        self.assertEqual(row["fields"]["nombre"],"Mateo prueba")
+        self.assertEqual(self.reserve(row,row["fields"]).status_code,422)
+        self.assertEqual(self.reserve(row).status_code,200)
+        self.assertEqual(self.reserve(row).status_code,409)
+        self.assertEqual(self.feed()[0]["status"],"reserved")
+        self.assertEqual(self.c.post(BASE+"done",json={"id":row["id"]},headers=self.auth).status_code,200)
+        prime._last=None
+        self.assertEqual(self.feed(),[])
+        self.assertEqual(self.source.read_recent_messages.call_count,1)
+        self.assertNotIn(b"Mateo prueba", self._stored_fields())
+    def _stored_fields(self):
+        with prime._db(self.db) as db:
+            return db.execute("SELECT fields FROM prime").fetchone()["fields"].encode()
+    def test_removed_tag_prevents_print_even_if_visible(self):
+        row=self.feed()[0]
+        self.source.find_active_additions.return_value=[]
+        self.assertEqual(self.reserve(row).status_code,409)
+    def test_retag_cannot_queue_same_messages_again(self):
+        self.feed()
+        prime._last=None
+        self.source.find_active_additions.return_value=[(CID,NOW-timedelta(seconds=2))]
+        self.assertEqual(self.feed(),[])
+    def test_unauthenticated_has_no_provider_effect(self):
+        self.assertEqual(self.c.get(BASE+"pending").status_code,401)
+        self.source.resolve_tag.assert_not_called()
+        self.assertFalse(Path(self.db).exists())

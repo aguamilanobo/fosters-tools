@@ -178,3 +178,7 @@ async def pilot_pending(request: Request):
     except sqlite3.Error:
         raise HTTPException(503, "Dispatch store unavailable") from None
     return _response(payload)
+
+
+# Register independent, default-off operations on the shared router.
+import dispatch_prime
