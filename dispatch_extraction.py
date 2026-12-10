@@ -152,6 +152,102 @@ def _labeled(text):
         if v: out[normal]=v
     return out
 
+
+def customer_shipping_block(value):
+    """A recipient-shipping block is not an order or a payment confirmation."""
+    if not isinstance(value,str) or len(value)>1800 or "?" in value:
+        return {}
+    lines=[line.strip(" \t*•") for line in LINES.split(value) if line.strip(" \t*•")]
+    if not 4<=len(lines)<=12:
+        return {}
+    name=_name(lines[0])
+    # A bare line is only treated as a name in this well-anchored layout.
+    if not name or len(lines[0].split())>5 or not lines[0].istitle() or _city(lines[0]):
+        return {}
+    if any(ch.isdigit() for ch in lines[0]):
+        return {}
+    phone, ci, city, carrier="", "", "", ""
+    city_line=""
+    landmark=""
+    preferred=""
+    for line in lines[1:]:
+        s=fold(line)
+        m=re.fullmatch(r"(?:ci|c[.]i[.]?|cedula|carnet)\s*[:#-]?\s+(.+)",s)
+        if m and _ci(m[1]):
+            if ci and ci!=_ci(m[1]): return {}
+            ci=_ci(m[1])
+            continue
+        m=re.fullmatch(r"(?:(?:telefono|celular|whatsapp)\s*[:#-]?\s+)?([+\d() -]{8,20})",s)
+        if m and _phone(m[1]):
+            if phone and phone!=_phone(m[1]): return {}
+            phone=_phone(m[1])
+            continue
+        recognized=_city(line)
+        if not recognized and re.fullmatch(r"trinidad[ ,/-]+beni",s):
+            recognized="Beni"
+        if recognized:
+            if city and city!=recognized: return {}
+            city=recognized
+            city_line=_trim(line,35)
+            continue
+        m=re.match(r"^(?:envieme|enviame|mandeme|mandame|enviar|envio|mande)\s+por\s*[:\-]?\s*",s)
+        if m:
+            # fold() is accent-insensitive; split by the number of prefix words.
+            # Preserve the original spelling of the carrier.
+            cm=re.match(r"^\S+\s+por\s*[:\-]?\s*(.+)$",line,re.I)
+            if not cm: continue
+            candidate=_trim(cm[1],70)
+            if candidate and not BAD_SHIP.search(fold(candidate)) and re.fullmatch(r"[\wÁÉÍÓÚÜÑáéíóúüñ .&\-]+",candidate):
+                if carrier and carrier!=candidate:return {}
+                carrier=candidate
+            continue
+        if re.search(r"\bterminal\b",s) and len(line)<180 and not BAD_SHIP.search(s):
+            # A long note may describe alternatives. Keep a landmark without
+            # silently choosing one of the buildings from that description.
+            if "terminal bimodal" in s:
+                landmark="frente a la Terminal Bimodal" if re.search(r"\b(?:frente|diagonal)\b",s) else "Terminal Bimodal"
+        if re.search(r"\b(?:envia|enviar|manda|mandar)\s+por (?:la )?bodega mas grande\b",s):
+            preferred="bodega más grande"
+    if not (phone and city and carrier):
+        return {}
+    pieces=[carrier]
+    if city_line and fold(city_line)!=fold(city):
+        pieces.insert(0,city_line)
+    if landmark:
+        pieces.append(landmark)
+    if preferred:
+        pieces.append(preferred)
+    shipment=" · ".join(pieces)
+    if len(shipment)>MAX_LABEL:
+        shipment=" · ".join([p for p in pieces if p!=landmark])
+    if len(shipment)>MAX_LABEL:
+        shipment=carrier
+    return dict(nombre=name,departamento=city,sucursal=shipment,telefono=phone,**({"ci":ci} if ci else {}))
+
+
+def latest_customer_delivery(rows):
+    """Do not recover an old recipient over a later conflicting request."""
+    deliveries=[(i,fields) for i,(_,_,role,text) in enumerate(rows)
+                if role=="customer" and (fields:=customer_shipping_block(text))]
+    if not deliveries:
+        return {}
+    i, chosen=deliveries[-1]
+    for *_,role,text in rows[i+1:]:
+        if role!="customer": continue
+        s=fold(text)
+        labels=_labeled(text)
+        city=_city(text)
+        if city and city != chosen.get("departamento"):
+            return {}
+        if re.match(r"^(?:envieme|enviame|mande|mandame|enviar)\s+por\b",s) and not customer_shipping_block(text):
+            return {}
+        if (CANCEL.search(s) or re.search(r"\bcancelo\b",s) or CHANGE.search(s) or
+            any(labels.get(k) and chosen.get(k) and fold(labels[k])!=fold(chosen[k])
+                for k in ("nombre","departamento","sucursal","telefono"))):
+            return {}
+    return chosen
+
+
 def extract_dispatch(rows):
     """Extract only explicit evidence; absent/conflicting fields remain for review."""
     checkout = []
@@ -193,7 +289,8 @@ def extract_dispatch(rows):
                 found=_items(rec)
                 if found: staff_recap=found
             continue
-        fields=_labeled(text)
+        fields=customer_shipping_block(text)
+        fields.update(_labeled(text))
         output.update(fields)
         if asked_ci is not None and 0<j-asked_ci<=3 and output.get("nombre") and not output.get("ci") and _ci(text) and not _phone(text):
             output["ci"]=_ci(text)
