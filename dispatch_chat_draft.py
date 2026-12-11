@@ -150,4 +150,4 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None, allo
         # An explicit checkout or confirmed multi-line order is preferred.
         return result(rows[anchor][1],with_phone(dict(projection["fields"], **suggested)))
     suggested = extract_dispatch(rows)
-    return result(added_at.isoformat(), dict(EMPTY, **suggested))
+    return result(added_at.isoformat(), with_phone(dict(EMPTY, **suggested)))
