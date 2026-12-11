@@ -139,3 +139,39 @@ class TestChatDraft(unittest.TestCase):
             {"conv_from":{"id":"59170000000"},"conv_customers":[{"fb_id":"59170000000"}]},
         ):
             self.assertEqual(whatsapp_profile_phone("waba_12345",p),"")
+
+
+    def test_short_three_line_shipping_message(self):
+        p=self.payload([(3,"customer","Ana Persona Ficticia\n70001234\nCochabamba")])
+        f=prepare_draft(self.page,self.cid,self.stamp,p)["fields"]
+        self.assertEqual((f["nombre"],f["telefono"],f["departamento"]),("Ana Persona Ficticia","70001234","Cochabamba"))
+        self.assertEqual((f["pedido"],f["sucursal"]),("",""))
+
+    def test_inline_labeled_shipping_message(self):
+        p=self.payload([(3,"customer","Nombre: Ana Persona Ficticia Teléfono: 70001234 Departamento: Sucre")])
+        f=prepare_draft(self.page,self.cid,self.stamp,p)["fields"]
+        self.assertEqual((f["nombre"],f["telefono"],f["departamento"]),("Ana Persona Ficticia","70001234","Chuquisaca"))
+
+    def test_checkout_customer_correction_and_reply_to_carrier_proposal(self):
+        base="Hola Fosters, quiero hacer este pedido (pedido #1000):\n3 Henley Fosters Celeste · talle XL\nSubtotal: 900 Bs\nNombre: Ana Persona Ficticia\nCelular: +591 70001234\nDepartamento: La Paz\nRetira en: La Paz"
+        p=self.payload([(3,"customer",base),(5,"customer","No hubo un error la talla es L"),
+                        (6,"staff","Perfecto serían 3 Henleys L celeste entonces?"),
+                        (7,"customer","Te juro que no se que pasó eran tres L uno celeste uno blanco y uno azul"),
+                        (9,"staff","Te parece si te enviamos por El Dorado?"),(10,"staff","A La Paz"),
+                        (11,"customer","Si perfecto a la zona sur por favor 🙏🏻")])
+        f=prepare_draft(self.page,self.cid,self.stamp,p)["fields"]
+        self.assertEqual(f["pedido"],"1 × Henley celeste L / 1 × Henley blanco L / 1 × Henley azul L")
+        self.assertEqual(f["sucursal"],"Zona Sur · Transporte: El Dorado")
+        self.assertEqual(f["departamento"],"La Paz")
+
+    def test_checkout_correction_never_falls_back_to_stale_order(self):
+        p=self.payload([(3,"customer","Quiero hacer mi pedido:\n3 Henley celeste talle XL\nNombre: Ana Persona Ficticia\nDepartamento: La Paz"),
+                        (5,"customer","No hubo un error la talla es L"),(6,"staff","Podemos enviar por El Dorado?")])
+        f=prepare_draft(self.page,self.cid,self.stamp,p)["fields"]
+        self.assertEqual(f["pedido"],"")
+        self.assertEqual(f["sucursal"],"")
+
+    def test_staff_can_provide_another_carrier_with_separate_branch(self):
+        p=self.payload([(3,"staff","Nombre: Ana Persona Ficticia\nPedido: 1 Polo negro talle L\nDepartamento: Potosí\nSucursal: Terminal Sur\nTransporte: Trans Tupiza")])
+        f=prepare_draft(self.page,self.cid,self.stamp,p)["fields"]
+        self.assertEqual(f["sucursal"],"Terminal Sur · Transporte: Trans Tupiza")
