@@ -158,7 +158,7 @@ def customer_shipping_block(value):
     if not isinstance(value,str) or len(value)>1800 or "?" in value:
         return {}
     lines=[line.strip(" \t*•") for line in LINES.split(value) if line.strip(" \t*•")]
-    if not 4<=len(lines)<=12:
+    if not 3<=len(lines)<=12:
         return {}
     name=_name(lines[0])
     # A bare line is only treated as a name in this well-anchored layout.
@@ -208,10 +208,10 @@ def customer_shipping_block(value):
                 landmark="frente a la Terminal Bimodal" if re.search(r"\b(?:frente|diagonal)\b",s) else "Terminal Bimodal"
         if re.search(r"\b(?:envia|enviar|manda|mandar)\s+por (?:la )?bodega mas grande\b",s):
             preferred="bodega más grande"
-    if not (phone and city and carrier):
+    if not (phone and city):
         return {}
-    pieces=[carrier]
-    if city_line and fold(city_line)!=fold(city):
+    pieces=[carrier] if carrier else []
+    if carrier and city_line and fold(city_line)!=fold(city):
         pieces.insert(0,city_line)
     if landmark:
         pieces.append(landmark)
@@ -274,11 +274,22 @@ def extract_dispatch(rows):
     variant_options=[]
     buyer_selected=""
     changed_checkout=False
+    corrected_pack=""
     for j,(_,_,role,text) in enumerate(scoped):
         if not text or len(text)>5000: continue
         s=fold(text)
-        if checkout and j and role=="customer" and CHANGE.search(s) and (ITEM.search(s) or COLOR_RX.search(s) or SIZ.search(s)):
-            changed_checkout=True
+        if checkout and j and role=="customer":
+            newer=_split_correction(s,checkout[-1][1])
+            if newer:
+                changed_checkout=True
+                corrected_pack=newer
+                buyer_selected=""
+                variant_options=[]
+            elif (CHANGE.search(s) and (ITEM.search(s) or COLOR_RX.search(s) or SIZ.search(s))) or CORRECT_SIZE.search(s):
+                changed_checkout=True
+                corrected_pack=""
+                buyer_selected=""
+                variant_options=[]
         if role!="customer":
             if PROMPT_NAME.search(s) and not ":" in s and len(s)<=160: want_name=j
             if len(s)<=150 and re.search(r"\b(?:ci|carnet|cedula|documento)\b",s) and re.search(r"\b(?:nombre|pasame|decime|envia|envie|necesito|requiero|me manda|podria)\b",s): asked_ci=j
@@ -294,7 +305,11 @@ def extract_dispatch(rows):
                 if found: staff_recap=found
             continue
         fields=customer_shipping_block(text)
-        fields.update(_labeled(text))
+        labeled=_labeled(text)
+        compact=re.sub(r"\s+(?=(?:nombre(?: completo)?|telefono|teléfono|celular|departamento|ciudad|destino|sucursal|transporte)\s*:)", "\n", text, flags=re.I)
+        fields.update(_labeled("\n".join(_summary_parts(compact))))
+        fields.update(labeled)
+        if plain_phone:=_phone(text): fields["telefono"]=plain_phone
         output.update(fields)
         if asked_ci is not None and 0<j-asked_ci<=3 and output.get("nombre") and not output.get("ci") and _ci(text) and not _phone(text):
             output["ci"]=_ci(text)
@@ -325,10 +340,98 @@ def extract_dispatch(rows):
                 buyer_selected=staff_recap
     if checkout:
         if not changed_checkout: output["pedido"]=checkout[-1][1]
+        elif corrected_pack: output["pedido"]=corrected_pack
         elif buyer_selected and len(variant_options)==1: output["pedido"]=buyer_selected
+        else: output["pedido"]=""
     elif len(variant_options)==1: output["pedido"]=buyer_selected
+    route=_route_context(scoped,output.get("sucursal",""),output.get("departamento",""))
+    if route: output["sucursal"]=route
+    elif _city(output.get("sucursal","")): output.pop("sucursal",None)
     return output
 
+
+CARRIER_NAME = re.compile(r"\b(?:el dorado|copacabana|trans(?:porte)? tupiza)\b")
+CARRIER_NAMES = {"el dorado":"El Dorado", "copacabana":"Copacabana", "trans tupiza":"Trans Tupiza", "transporte tupiza":"Trans Tupiza"}
+BRANCH = re.compile(r"\b(?:zona (?:sur|norte|este|oeste|centro)|(?:sucursal|agencia) (?:[a-z]+ ?){1,5})\b")
+YES = re.compile(r"^(?:si\b|dale\b|correcto\b|perfecto\b|de acuerdo\b|esta bien\b)")
+EXPLICIT_T = re.compile(r"^(?:transporte|transportista|empresa de transporte|envio por|enviame por|envieme por|mandame por|mande por|por transporte)\s*[:\-]?\s+(.+)$")
+
+def _carrier(text):
+    found={CARRIER_NAMES[m[0]] for m in CARRIER_NAME.finditer(fold(text))}
+    return next(iter(found)) if len(found)==1 else ""
+
+def _route_context(rows, current="", department=""):
+    """Preserve the wire format for old desktop clients, but distinguish the fields."""
+    carrier=branch=""
+    if current.startswith("Transporte: "):
+        carrier=current.removeprefix("Transporte: ")
+    elif current:
+        left, delim, right=current.partition(" · Transporte: ")
+        if delim:
+            branch,carrier=left,right
+        else:
+            known=_carrier(current)
+            if known and fold(current) in CARRIER_NAMES:
+                carrier=known
+            elif not _city(current):
+                branch=current
+    pending=""
+    proposed_at=-1
+    for j,(_,_,role,text) in enumerate(rows):
+        if role=="bot" or len(text)>5000:
+            continue
+        s=fold(text)
+        known=_carrier(text)
+        if role=="staff" and "?" in text and known and re.search(r"\b(?:por|transporte)\b",s):
+            pending,proposed_at=known,j
+            continue
+        if "?" in text:
+            continue
+        if role=="customer" and pending and j-proposed_at<=4 and YES.match(s):
+            carrier,pending=pending,""
+        for part in _summary_parts(text):
+            p=fold(part)
+            m=EXPLICIT_T.fullmatch(p)
+            if m and not BAD_SHIP.search(p) and not re.search(r"\b(?:o|confirma|confirmar|si)\b",m[1]):
+                value=(part.split(":",1)[1].strip() if ":" in part else m[1])
+                if not re.search(r"\b(?:bodega|agencia|sucursal|favor)\b",fold(value)):
+                    if known:
+                        carrier=known
+                    elif re.match(r"^trans(?:porte|portes)?\s+[a-z]",m[1]) or p.startswith(("transporte:", "transportista:", "empresa de transporte:")):
+                        if re.fullmatch(r"[\w .&-]{2,34}",value) and not _city(value):
+                            carrier=value
+            if known and not BAD_SHIP.search(p) and not re.search(r"\b(?:o|capaz|quizas|podria|podemos)\b",p):
+                if re.search(r"\b(?:va por|mandamos por|despacho por|envio por|enviar por|envio:|destino:)\b",p) or (p in CARRIER_NAMES and role=="customer"):
+                    carrier=known
+            b=BRANCH.search(p)
+            if not BAD_SHIP.search(p) and not re.search(r"\b(?:o|capaz|quizas)\b",p):
+                if b and b[0].startswith("zona "):
+                    branch=b[0].title()
+                elif p.startswith(("sucursal:", "agencia:")):
+                    candidate=part.split(":",1)[1].strip()
+                    if candidate and not _city(candidate) and not _carrier(candidate):
+                        branch=candidate[:70]
+    if carrier and branch:
+        return f"{branch[:70]} · Transporte: {carrier[:34]}"
+    return (carrier if _carrier(carrier) else ('Transporte: '+carrier)) if carrier else branch
+
+CORRECT_SIZE = re.compile(r"\b(?:error.{0,45}(?:talla|talle)|(?:talla|talle) (?:correct[oa]|es)|cambi(?:a|ar|e|o) (?:el )?(?:talla|talle))\b")
+COLOR_SPLIT = re.compile(r"\b(?:eran|son|quiero|serian)\s+(uno|una|dos|tres|cuatro|\d{1,2})\s+(xxl|xl|xs|s|m|l)\s+(.+)")
+UNIT_COLOR = re.compile(r"\b(?:uno|una)\s+(" + "|".join(COLORS) + r")\b")
+
+def _split_correction(s, old):
+    summary=COLOR_SPLIT.search(s)
+    variants=[re.fullmatch(r"(\d+) × (Henley|Short|Polo|Pantalón) .+",x) for x in old.split(" / ")]
+    if not summary or not all(variants) or len({m[2] for m in variants})!=1:
+        return ""
+    colors=[{"blanca":"blanco","negra":"negro","navy":"azul marino"}.get(x,x) for x in UNIT_COLOR.findall(summary[3])]
+    num={"uno":1,"una":1,"dos":2,"tres":3,"cuatro":4}.get(summary[1],summary[1])
+    rest=UNIT_COLOR.sub("",summary[3]).strip(" ,.!;")
+    if re.sub(r"\by\b|[\s,.;]+","",rest):
+        return ""
+    if len(colors)!=int(num) or len(colors)!=len(set(colors)) or len(colors)!=sum(int(m[1]) for m in variants):
+        return ""
+    return " / ".join(f"1 × {variants[0][2]} {c} {summary[2].upper()}" for c in colors)
 
 # Staff recaps have stronger evidence than incidental mentions in the chat.
 # A name, concrete goods, and a route must all refer to the same message.
@@ -425,6 +528,8 @@ def _staff_summary(text):
     if not (explicit and fields.get("nombre") and items and (fields.get("sucursal") or fields.get("departamento"))):
         return {}
     fields["pedido"]=items
+    route=_route_context([(None,None,"staff",text)], fields.get("sucursal",""), fields.get("departamento",""))
+    if route: fields["sucursal"]=route
     return fields
 
 def latest_staff_summary(rows):
@@ -440,7 +545,7 @@ def latest_staff_summary(rows):
             s=fold(later)
             fields=_labeled(later)
             important=("nombre","departamento","sucursal")
-            if (CANCEL.search(s) or CHANGE.search(s) or
+            if (CANCEL.search(s) or CHANGE.search(s) or CORRECT_SIZE.search(s) or COLOR_SPLIT.search(s) or
                 any(fields.get(k) and recap.get(k) and fold(fields[k])!=fold(recap[k]) for k in important) or
                 ("\n" in later and "pedido" in s and ITEM.search(s)) or
                 ("?" not in later and _items(later) and _items(later)!=recap["pedido"])):
