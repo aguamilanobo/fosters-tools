@@ -28,6 +28,9 @@ PAGE = re.compile(r"waba_[0-9]{5,30}\Z")
 CHUNK = 12
 TTL = timedelta(days=7)
 WINDOW = timedelta(hours=23, minutes=55)
+RETRY_AFTER = timedelta(minutes=2)
+MAX_PROJECTIONS = 4
+REVIEW_FIELDS = ("nombre", "departamento", "sucursal", "telefono", "pedido")
 _last = None
 
 def _utc():
@@ -75,6 +78,8 @@ def _db(path):
             added TEXT NOT NULL, fields TEXT NOT NULL,
             state TEXT NOT NULL CHECK(state IN ('review','reserved','printed','ignored')))""")
         db.execute("CREATE TABLE IF NOT EXISTS prime_projection_v5 (event TEXT PRIMARY KEY)")
+        db.execute("""CREATE TABLE IF NOT EXISTS prime_projection_retry (
+            event TEXT PRIMARY KEY, attempts INTEGER NOT NULL, checked_at TEXT NOT NULL)""")
         yield db
     finally:
         db.close()
@@ -108,14 +113,26 @@ def _feed(path, page, cutoff, source):
                 db.commit()
                 db.execute("DELETE FROM prime_projection_v5 WHERE event NOT IN (SELECT event FROM prime)")
                 db.commit()
+                db.execute("DELETE FROM prime_projection_retry WHERE event NOT IN (SELECT event FROM prime)")
+                db.commit()
                 n = 0
                 has_more = False
-                for cid, added, thread, event in sorted(active,key=lambda r:r[1]):
-                    existing=db.execute("SELECT state,fields FROM prime WHERE event=?",(event,)).fetchone()
-                    if existing and (
-                        existing["state"]!="review"
-                        or db.execute("SELECT 1 FROM prime_projection_v5 WHERE event=?",(event,)).fetchone()
-                    ): continue
+                pending_projection = []
+                for cid, added, thread, event in active:
+                    existing = db.execute("SELECT state,fields FROM prime WHERE event=?", (event,)).fetchone()
+                    if existing and existing["state"] != "review":
+                        continue
+                    marker = db.execute("SELECT 1 FROM prime_projection_v5 WHERE event=?", (event,)).fetchone()
+                    retry = db.execute("SELECT attempts,checked_at FROM prime_projection_retry WHERE event=?", (event,)).fetchone()
+                    if existing and marker:
+                        previous_fields = json.loads(existing["fields"])
+                        if all(previous_fields.get(k) for k in REVIEW_FIELDS):
+                            continue
+                        if retry and (retry["attempts"] >= MAX_PROJECTIONS or _date(retry["checked_at"]) > now-RETRY_AFTER):
+                            continue
+                    pending_projection.append((existing is not None, added, cid, thread, event, existing))
+                # New tags take precedence over scheduled incomplete drafts.
+                for _, added, cid, thread, event, existing in sorted(pending_projection, key=lambda r:(r[0],r[1])):
                     if n == CHUNK:
                         has_more = True
                         break
@@ -136,14 +153,22 @@ def _feed(path, page, cutoff, source):
                     if existing:
                         if any(f.values()):
                             previous_fields=json.loads(existing["fields"])
-                            fields=json.dumps({k:previous_fields.get(k) or v for k,v in f.items()},ensure_ascii=False)
-                            # Preserve ID and never overwrite an edited/reserved/printed row.
-                            db.execute("UPDATE prime SET fields=? WHERE event=? AND state='review' AND fields=?",
-                                       (fields,event,existing["fields"]))
+                            # If the suggestions disagree, keep the first draft for
+                            # operator review rather than combining two recipients or orders.
+                            if not any(previous_fields.get(k) and f.get(k)
+                                       and " ".join(previous_fields[k].casefold().split()) != " ".join(f[k].casefold().split())
+                                       for k in REVIEW_FIELDS):
+                                fields=json.dumps({k:previous_fields.get(k) or v for k,v in f.items()},ensure_ascii=False)
+                                # Preserve ID and never overwrite a reserved/printed row.
+                                db.execute("UPDATE prime SET fields=? WHERE event=? AND state='review' AND fields=?",
+                                           (fields,event,existing["fields"]))
                     else:
                         db.execute("INSERT OR IGNORE INTO prime VALUES(?,?,?,?,?,?)",
                                    (identity,thread,event,added.isoformat(),fields,state))
                     db.execute("INSERT OR IGNORE INTO prime_projection_v5 VALUES(?)",(event,))
+                    db.execute("""INSERT INTO prime_projection_retry(event,attempts,checked_at) VALUES(?,1,?)
+                                  ON CONFLICT(event) DO UPDATE SET attempts=attempts+1,checked_at=excluded.checked_at""",
+                               (event,now.isoformat()))
                     db.commit()
                     n+=1
                     if n<CHUNK:
@@ -260,3 +285,4 @@ def _install_prime_poller():
                 await task
 
 _install_prime_poller()
+

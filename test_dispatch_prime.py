@@ -106,3 +106,41 @@ class PrimeTest(unittest.TestCase):
         self.assertEqual(filled["id"],blank["id"])
         self.assertEqual(filled["fields"]["pedido"],"1 × Polo negro L")
         self.assertEqual(filled["fields"]["nombre"],"Ana Persona Ficticia")
+
+
+    def test_incomplete_cached_draft_recovers_without_retag(self):
+        self.source.read_recent_messages.return_value["messages"] = []
+        first = self.feed()[0]
+        prime._last = None
+        self.assertEqual(self.feed(), [first])
+        self.assertEqual(self.source.read_recent_messages.call_count, 1)
+        self.source.read_recent_messages.return_value["messages"] = [
+            {"id":"later_synced","conversation_id":CID,"page_id":PAGE,"type":"INBOX",
+             "from":{"id":PAGE},"original_message":"Perfecto, te confirmo tu pedido de Fosters:\nNombre completo: María Pérez\nPedido:\n- 1 × Henley | Celeste | L\nDepartamento: La Paz\nTransporte: El Dorado\nSucursal: Zona Sur",
+             "inserted_at":(NOW-timedelta(minutes=2)).isoformat()}]
+        prime._last = None
+        self.now += prime.RETRY_AFTER
+        row = self.feed()[0]
+        self.assertEqual(row["id"], first["id"])
+        self.assertEqual(row["fields"]["nombre"],"María Pérez")
+        self.assertEqual(row["fields"]["departamento"],"La Paz")
+        self.assertIn("Zona Sur",row["fields"]["sucursal"])
+
+    def test_retry_has_persistent_cap(self):
+        self.source.read_recent_messages.return_value["messages"] = []
+        for _ in range(prime.MAX_PROJECTIONS + 2):
+            self.feed()
+            prime._last = None
+            self.now += prime.RETRY_AFTER
+        self.assertEqual(self.source.read_recent_messages.call_count, prime.MAX_PROJECTIONS)
+
+    def test_retry_does_not_combine_conflicting_recipients(self):
+        first = self.feed()[0]
+        self.assertFalse(first["fields"]["sucursal"])
+        self.source.read_recent_messages.return_value["messages"] = [
+            {"id":"different","conversation_id":CID,"page_id":PAGE,"type":"INBOX",
+             "from":{"id":PAGE},"original_message":"Resumen de pedido\nNombre completo: Ana Persona Ficticia\nPedido: 1 Polo negro talle L\nDepartamento: Cochabamba\nSucursal: Agencia Centro",
+             "inserted_at":(NOW-timedelta(minutes=2)).isoformat()}]
+        self.now += prime.RETRY_AFTER
+        prime._last = None
+        self.assertEqual(self.feed(), [first])
