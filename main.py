@@ -19,6 +19,8 @@ from fosters_sales_voice import (HANDOFF_REPLY, LOCATION_REPLY as FOSTERS_LOCATI
 
 app = FastAPI(title="FOSTERS + aguaMILANO AI Tools")
 app.include_router(sales_policy_router)
+from fosters_web_whatsapp_attribution import router as fosters_attribution_router
+app.include_router(fosters_attribution_router)
 from agua_sales_v2 import router as agua_sales_v2_router
 app.include_router(agua_sales_v2_router)
 
