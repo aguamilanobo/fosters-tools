@@ -18,6 +18,8 @@ REFERENCE = re.compile(r"\bFST-[A-F0-9]{32}\b", re.I | re.ASCII)
 CLICK = re.compile(r"[A-Za-z0-9_-]{8,512}")
 AD = re.compile(r"[0-9]{5,30}")
 WINDOW = 7 * 86400
+MAX_CAPTURES_PER_MINUTE = 120
+MAX_CAPTURES_PER_DAY = 3000
 FIELDS = {"ref", "fbclid", "ad_id", "clicked_at_ms", "landing_path"}
 NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
@@ -42,6 +44,8 @@ def store(path):
               ref TEXT PRIMARY KEY, fbc TEXT NOT NULL, ad TEXT, landing TEXT NOT NULL,
               clicked INTEGER NOT NULL, captured INTEGER NOT NULL
             );
+            CREATE INDEX IF NOT EXISTS attribution_ref_captured ON attribution_ref(captured);
+            CREATE INDEX IF NOT EXISTS attribution_ref_clicked ON attribution_ref(clicked);
             CREATE TABLE IF NOT EXISTS attribution_order(
               order_id TEXT PRIMARY KEY, ref TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL,
               paid_at INTEGER NOT NULL, source TEXT NOT NULL, meta_event TEXT
@@ -92,9 +96,18 @@ async def capture(request: Request):
         raw.extend(chunk)
     now = int(time.time())
     click = parse_click(raw, now)
-    with store(target) as db:
-        db.execute("DELETE FROM attribution_ref WHERE clicked < ?", (now - WINDOW,))
-        db.execute("INSERT OR IGNORE INTO attribution_ref VALUES (?, ?, ?, ?, ?, ?)", click)
+    try:
+        with store(target) as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM attribution_ref WHERE ref=?", (click[0],)).fetchone():
+                for seconds, limit in ((60, MAX_CAPTURES_PER_MINUTE), (86400, MAX_CAPTURES_PER_DAY)):
+                    if db.execute("SELECT count(*) FROM attribution_ref WHERE captured >= ?",
+                                  (now - seconds,)).fetchone()[0] >= limit:
+                        raise HTTPException(429, "capture_limit")
+                db.execute("DELETE FROM attribution_ref WHERE clicked < ?", (now - WINDOW,))
+                db.execute("INSERT INTO attribution_ref VALUES (?, ?, ?, ?, ?, ?)", click)
+    except sqlite3.Error:
+        raise HTTPException(503, "capture_unavailable") from None
     return Response(status_code=204, headers=NO_STORE)
 
 
