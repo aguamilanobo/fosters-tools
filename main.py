@@ -32,6 +32,8 @@ import dispatch_remote_label  # registers optional remote labels
 app.include_router(dispatch_tag_queue_router)
 from dispatch_ops import router as dispatch_ops_router
 app.include_router(dispatch_ops_router)
+from sales_review_source import router as sales_review_source_router
+app.include_router(sales_review_source_router)
 from fosters_products import (router as fosters_products_router, PRODUCTS as FOSTERS_PRODUCTS,
                               product_key as fosters_product_key, unavailable_product,
                               contains_retired_product, media_plan, needs_product_choice, named_products,
