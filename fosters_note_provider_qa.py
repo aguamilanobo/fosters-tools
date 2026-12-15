@@ -16,17 +16,24 @@ NOTE = "PRUEBA INTERNA API FOSTERS - NO REGISTRAR. Ensayo automático de nota pr
 FIELDS = "id,type,page_id,page_customer{id,notes{message}},customers{id},tags{id,is_deactive}"
 
 
+class QaProbeStatus(Exception):
+    pass
+
+
 def _note_count(row, text):
     profile = row.get("page_customer")
     if not isinstance(profile, dict) or not isinstance(profile.get("notes"), list):
-        raise ValueError("Unexpected profile notes projection")
+        raise QaProbeStatus("profile_notes_not_returned")
     return sum(isinstance(entry, dict) and entry.get("message") == text
                for entry in profile["notes"])
 
 
 def _fetch_target(inbox, tag_id):
-    result = inbox._get(2, "conversations", tags=str(tag_id), type="INBOX",
-                        order_by="updated_at", fields=FIELDS)
+    try:
+        result = inbox._get(2, "conversations", tags=str(tag_id), type="INBOX",
+                            order_by="updated_at", fields=FIELDS)
+    except SourceUnavailable:
+        raise QaProbeStatus("conversation_projection_rejected") from None
     rows = result.get("conversations")
     if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
         return None, None
@@ -39,7 +46,14 @@ def _fetch_target(inbox, tag_id):
         return None, None
     if _note_count(row, PREVIOUS) != 1:
         return None, None
-    profile = resolve_profile(page=PAGE, conversation_id=row.get("id"), provider_rows=rows)
+    try:
+        profile = resolve_profile(page=PAGE, conversation_id=row.get("id"), provider_rows=rows)
+    except UnverifiedNoteIdentity:
+        if row.get("type") != "INBOX" or row.get("page_id") != PAGE:
+            raise QaProbeStatus("conversation_scope_mismatch") from None
+        if not isinstance(row.get("customers"), list) or not row["customers"]:
+            raise QaProbeStatus("participant_not_returned") from None
+        raise QaProbeStatus("participant_profile_mismatch") from None
     return row, profile
 
 
@@ -62,7 +76,10 @@ def _write_note(profile, token):
 
 def run(inbox, write, claim):
     try:
-        definitions = inbox._get(1, "tags").get("tags")
+        try:
+            definitions = inbox._get(1, "tags").get("tags")
+        except SourceUnavailable:
+            return "page_tags_read_rejected"
         if not isinstance(definitions, list):
             return "tag_unavailable"
         ids = [t["id"] for t in definitions if isinstance(t, dict) and t.get("text") == TAG
@@ -85,6 +102,8 @@ def run(inbox, write, claim):
         if confirmed != profile or _note_count(after, NOTE) != 1:
             return "readback_unverified_no_retry"
         return "note_written_and_verified"
+    except QaProbeStatus as reason:
+        return str(reason)
     except (SourceUnavailable, UnverifiedNoteIdentity, AttributeError, OSError, TypeError, ValueError):
         return "provider_or_identity_unverified"
 
