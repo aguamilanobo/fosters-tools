@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import time
 import threading
+import re
 from urllib import request as urllib_request, error as urllib_error, parse as urllib_parse
 
 from sales_policy import router as sales_policy_router, location_response
@@ -1720,8 +1721,21 @@ def classify_lead(data: LeadClassifyRequest):
 # NEXT ACTION ORCHESTRATOR
 # -----------------------------------------------------------------------------
 
+def fosters_confirmed_customer_name(full_name, confirmed, customer_message):
+    if not has_full_name(full_name):
+        return False
+    if confirmed is True:
+        return True
+    name = clean_fosters(full_name)
+    message = clean_fosters(customer_message)
+    return bool(name and message and re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", message))
+
+
 class NextActionRequest(BaseModel):
     message: Optional[str] = None
+    customer_name_message: Optional[str] = None
+    full_name_confirmed: bool = False
+    payment_proof_received: bool = False
     web_order: bool = False
     product: Optional[str] = None
     color: Optional[str] = None
@@ -1748,10 +1762,36 @@ class NextActionRequest(BaseModel):
 def decide_next_action(data: NextActionRequest):
     # The actual customer wording, not an unsolicited AI flag, authorizes a quote.
     discount_requested = explicit_discount_request(data.message)
-    data = data.model_copy(update={"asks_for_discount": discount_requested})
+    full_name = data.full_name if fosters_confirmed_customer_name(
+        data.full_name, data.full_name_confirmed, data.customer_name_message or data.message
+    ) else None
+    payment_text = f" {clean_fosters(data.message)} "
+    qr_question = bool(re.search(r"\bqr\b", payment_text))
+    payment_question = data.asks_for_payment or qr_question
+    data = data.model_copy(update={"asks_for_discount": discount_requested, "full_name": full_name})
+
     def policy(result):
-        return sales_policy({**result, "discount_requested_explicitly": discount_requested,
-                             "show_discount_table": False}, data)
+        shaped = sales_policy({**result, "discount_requested_explicitly": discount_requested,
+                               "show_discount_table": False}, data)
+        action = shaped.get("next_action")
+        shipping_actions = {
+            "ask_location": "¿Me pasás tu ubicación?",
+            "ask_name_ci": "¿Me pasás tu nombre completo?",
+            "ask_destination": "¿De qué ciudad sos?",
+        }
+        question = shipping_actions.get(action)
+        if action == "answer_payment":
+            shaped.update(message="Sí, aceptamos QR.", message_hint="Sí, aceptamos QR.",
+                          suggested_reply="Sí, aceptamos QR.", next_question=None,
+                          must_end_with_question=False, follow_up_action=None,
+                          handoff_after_response=False, max_response_words=10)
+        if payment_question and question:
+            answer = f"Sí, aceptamos QR. {question}"
+            shaped.update(message=answer, message_hint=answer, suggested_reply=answer,
+                          next_question=question, must_end_with_question=True, max_response_words=15,
+                          should_handoff=False, handoff_required=False, stop_after_handoff=False,
+                          reply_only=True)
+        return shaped
 
     def respond(action, reason, text="", priority="normal", missing=None, **extra):
         result = {"next_action": action, "priority": priority,
@@ -1766,8 +1806,8 @@ def decide_next_action(data: NextActionRequest):
     if is_web_order(data.message, data.web_order):
         return policy({**disabled_web_order(), "message": HANDOFF_REPLY,
                              "message_hint": HANDOFF_REPLY, "stop_after_handoff": True})
-    if data.asks_for_payment or data.asks_for_human or data.has_complaint:
-        reason = "payment_request" if data.asks_for_payment else "complaint" if data.has_complaint else "human_request"
+    if data.asks_for_human or data.has_complaint or data.payment_proof_received:
+        reason = "complaint" if data.has_complaint else "human_request" if data.asks_for_human else "payment_proof"
         return respond("handoff", reason, HANDOFF_REPLY, priority="critical")
     if data.asks_for_store_location:
         return policy({**location_response(), "message": FOSTERS_LOCATION_REPLY,
@@ -1796,13 +1836,13 @@ def decide_next_action(data: NextActionRequest):
     colors = selected_colors(data.color, key)
     size = (data.size or "").strip().upper()
     complete_variant = bool(key and colors and size in FOSTERS_PRODUCTS[key]["sizes"])
-    buying = data.wants_to_buy or complete_variant
+    buying = data.wants_to_buy or complete_variant or (bool(key) and payment_question)
     legacy_product_entry = bool(key and not any((data.message, data.color, data.size,
                                                 data.city, data.department, data.full_name, data.ci,
                                                 data.location_shared, data.asks_for_photos, data.asks_for_catalog)))
     opening_signal = data.is_opening or is_entry_message(data.message) or data.wants_to_buy or legacy_product_entry
     opening = (opening_signal and not data.opening_sent and not complete_variant
-               and not data.asks_for_discount)
+               and not data.asks_for_discount and not payment_question)
     if key is None and (opening or data.asks_for_catalog or data.asks_for_photos or buying or data.color or data.size):
         return policy({**general_reply(), "priority": "normal", "reason": "product_required"})
 
@@ -1859,5 +1899,7 @@ def decide_next_action(data: NextActionRequest):
         return respond("handoff", "other_department_shipping_ready", HANDOFF_REPLY,
                        priority="critical", **chosen)
 
+    if payment_question:
+        return respond("answer_payment", "payment_question_only", "Sí, aceptamos QR.", reply_only=True)
     return respond("continue_sales", "no_critical_action",
                    message_hint="Responder solo lo consultado, en un párrafo de hasta 25 palabras. Pedir solo el próximo dato necesario.")
