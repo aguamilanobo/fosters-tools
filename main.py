@@ -18,7 +18,15 @@ from fosters_sales_voice import (HANDOFF_REPLY, LOCATION_REPLY as FOSTERS_LOCATI
                                  selected_colors, shipping_question, sales_policy, is_entry_message,
                                  has_full_name, explicit_discount_request)
 
-app = FastAPI(title="FOSTERS + aguaMILANO AI Tools")
+from contextlib import asynccontextmanager
+from fosters_note_provider_qa import start_provider_qa
+
+@asynccontextmanager
+async def fosters_note_qa_lifespan(app):
+    start_provider_qa()
+    yield
+
+app = FastAPI(title="FOSTERS + aguaMILANO AI Tools", lifespan=fosters_note_qa_lifespan)
 app.include_router(sales_policy_router)
 from fosters_web_whatsapp_attribution import router as fosters_attribution_router
 app.include_router(fosters_attribution_router)
