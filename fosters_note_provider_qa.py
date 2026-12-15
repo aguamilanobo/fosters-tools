@@ -74,18 +74,23 @@ def _write_note(profile, token):
         return False
 
 
-def run(inbox, write, claim):
+def run(inbox, write, claim, verified_tag_id=None):
     try:
-        try:
-            definitions = inbox._get(1, "tags").get("tags")
-        except SourceUnavailable:
-            return "page_tags_read_rejected"
-        if not isinstance(definitions, list):
-            return "tag_unavailable"
-        ids = [t["id"] for t in definitions if isinstance(t, dict) and t.get("text") == TAG
-               and type(t.get("id")) is int and t["id"] >= 0 and t.get("is_deactive") is not True]
-        if len(ids) != 1:
-            return "tag_unavailable"
+        if verified_tag_id is not None:
+            if type(verified_tag_id) is not int or verified_tag_id < 0:
+                return "tag_unavailable"
+            ids = [verified_tag_id]
+        else:
+            try:
+                definitions = inbox._get(1, "tags").get("tags")
+            except SourceUnavailable:
+                return "page_tags_read_rejected"
+            if not isinstance(definitions, list):
+                return "tag_unavailable"
+            ids = [t["id"] for t in definitions if isinstance(t, dict) and t.get("text") == TAG
+                   and type(t.get("id")) is int and t["id"] >= 0 and t.get("is_deactive") is not True]
+            if len(ids) != 1:
+                return "tag_unavailable"
         row, profile = _fetch_target(inbox, ids[0])
         if profile is None:
             return "target_unverified"
@@ -144,7 +149,10 @@ def start_provider_qa():
                     os.close(fd)
                     return True
 
-            status = run(client, lambda profile: _write_note(profile, secret), claim)
+            # Set only from the operator-verified tool UI. The provider row still
+            # needs this exact active tag and the independent manual test note.
+            tag_id = int(os.environ["FOSTERS_NOTE_QA_TAG_ID"])
+            status = run(client, lambda profile: _write_note(profile, secret), claim, tag_id)
         except Exception:
             status = "setup_unverified"  # Never expose upstream credentials or customer data.
         print("FOSTERS_NOTE_QA status=" + status, flush=True)
