@@ -66,6 +66,8 @@ def _table(db):
     db.execute("""CREATE TABLE IF NOT EXISTS remote_label_v1 (
         id TEXT PRIMARY KEY, stamp TEXT NOT NULL, state TEXT NOT NULL,
         claim TEXT NOT NULL DEFAULT '', windows_job INTEGER)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS remote_label_manual (
+        id TEXT PRIMARY KEY, fields TEXT NOT NULL)""")
 
 def _housekeeping(db,now):
     expired=(now-timedelta(hours=12)).isoformat()
@@ -74,6 +76,9 @@ def _housekeeping(db,now):
     db.execute("UPDATE remote_label_v1 SET state='expired' WHERE state='queued' AND stamp < ?",(expired,))
     db.execute("""DELETE FROM remote_label_v1 WHERE id NOT IN (SELECT id FROM prime)
                   AND stamp < ?""", ((now-timedelta(days=14)).isoformat(),))
+    db.execute("""DELETE FROM remote_label_manual WHERE id NOT IN
+                  (SELECT id FROM remote_label_v1 WHERE state IN ('queued','claimed')
+                   AND stamp >= ?)""", (expired,))
 
 def _view(path,page,cutoff,source):
     draft=_feed(path,page,cutoff,source)
@@ -87,9 +92,11 @@ def _view(path,page,cutoff,source):
     return {"items":[i for i in draft["items"] if i["id"] not in held],
             "jobs":states,"more":draft["more"]}
 
-def _queue(path,page,cutoff,source,values):
+def _queue(path,page,cutoff,source,values,manual=()):
+    manual=set(manual)
     with LOCK:
-        active,_=_active(page,cutoff,source)
+        # Manual labels do not need to read, find or wait for a Pancake chat.
+        active,_=_active(page,cutoff,source) if any(k not in manual for k in values) else ([],False)
         allow={r[3] for r in active}
         stamp=_utc().isoformat()
         with _db(path) as db:
@@ -101,10 +108,15 @@ def _queue(path,page,cutoff,source,values):
                 job=db.execute("SELECT state FROM remote_label_v1 WHERE id=?",(key,)).fetchone()
                 if job and job["state"] not in ("expired","cancelled"):
                     raise HTTPException(409,"El pedido ya está en la cola de impresión")
-                if not r or r["state"]!="review" or r["event"] not in allow:
-                    raise HTTPException(409,"El pedido cambió. Actualizá antes de imprimir.")
-                db.execute("UPDATE prime SET state='reserved',fields=? WHERE id=?",
-                           (json.dumps(f,ensure_ascii=False),key))
+                if key in manual:
+                    if r or job:
+                        raise HTTPException(409,"La etiqueta manual ya existe. Revisá la cola.")
+                    db.execute("INSERT INTO remote_label_manual VALUES(?,?)",(key,json.dumps(f,ensure_ascii=False)))
+                else:
+                    if not r or r["state"]!="review" or r["event"] not in allow:
+                        raise HTTPException(409,"El pedido cambió. Actualizá antes de imprimir.")
+                    db.execute("UPDATE prime SET state='reserved',fields=? WHERE id=?",
+                               (json.dumps(f,ensure_ascii=False),key))
                 db.execute("""INSERT INTO remote_label_v1(id,stamp,state) VALUES(?,?,'queued')
                              ON CONFLICT(id) DO UPDATE SET stamp=excluded.stamp,state='queued',claim='',windows_job=NULL""",
                            (key,stamp))
@@ -116,6 +128,13 @@ def _claim(path,page,cutoff,source):
         db.execute("BEGIN IMMEDIATE")
         _table(db)
         _housekeeping(db,_utc())
+        manual=db.execute("""SELECT r.id,m.fields FROM remote_label_v1 r JOIN remote_label_manual m
+                            ON m.id=r.id WHERE r.state='queued' ORDER BY r.stamp,r.rowid LIMIT 1""").fetchone()
+        if manual:
+            lease=secrets.token_urlsafe(32)
+            db.execute("UPDATE remote_label_v1 SET state='claimed',claim=? WHERE id=?",(lease,manual["id"]))
+            db.commit()
+            return {"job":{"id":manual["id"],"lease":lease,"fields":json.loads(manual["fields"])}}
         pending=db.execute("SELECT 1 FROM remote_label_v1 WHERE state='queued' LIMIT 1").fetchone()
         db.commit()
     if not pending:
@@ -127,12 +146,14 @@ def _claim(path,page,cutoff,source):
             db.execute("BEGIN IMMEDIATE")
             while True:
                 row=db.execute("""SELECT p.id,p.event,p.fields,p.state AS phase FROM remote_label_v1 r
-                    LEFT JOIN prime p ON p.id=r.id WHERE r.state='queued' ORDER BY r.stamp,p.id LIMIT 1""").fetchone()
+                    LEFT JOIN prime p ON p.id=r.id WHERE r.state='queued'
+                    AND NOT EXISTS (SELECT 1 FROM remote_label_manual m WHERE m.id=r.id)
+                    ORDER BY r.stamp,p.id LIMIT 1""").fetchone()
                 if row is None:
                     db.commit()
                     return {"job":None}
                 if row["id"] is None:
-                    db.execute("UPDATE remote_label_v1 SET state='cancelled' WHERE id NOT IN (SELECT id FROM prime) AND state='queued'")
+                    db.execute("UPDATE remote_label_v1 SET state='cancelled' WHERE id NOT IN (SELECT id FROM prime) AND id NOT IN (SELECT id FROM remote_label_manual) AND state='queued'")
                     continue
                 if row["event"] not in allow or row["phase"]!="reserved":
                     db.execute("UPDATE remote_label_v1 SET state='cancelled' WHERE id=?",(row["id"],))
@@ -156,6 +177,7 @@ def _finish(path,identity,lease,number):
         if row["state"]!="claimed":
             raise HTTPException(409,"El trabajo ya tiene resultado")
         db.execute("UPDATE remote_label_v1 SET state=?,windows_job=? WHERE id=?",(target,number,identity))
+        db.execute("DELETE FROM remote_label_manual WHERE id=?",(identity,))
         if number is not None:
             db.execute("UPDATE prime SET state='printed',fields='{}' WHERE id=? AND state='reserved'",(identity,))
         db.commit()
@@ -172,8 +194,11 @@ async def remote_label_queue(req:Request):
     if not isinstance(data,list) or not 1<=len(data)<=CHUNK:
         raise HTTPException(422,"Elegí de 1 a 12 pedidos")
     rows={}
+    manual=set()
     for row in data:
-        if not isinstance(row,dict) or set(row)!={"id","fields"} or not isinstance(row["id"],str) or not DIGEST.fullmatch(row["id"]) or row["id"] in rows:
+        if (not isinstance(row,dict) or set(row) not in ({"id","fields"},{"id","fields","manual"})
+            or ("manual" in row and row["manual"] is not True)
+            or not isinstance(row["id"],str) or not DIGEST.fullmatch(row["id"]) or row["id"] in rows):
             raise HTTPException(422,"Pedido inválido")
         try:
             f={k:v.strip() for k,v in Details.model_validate(row["fields"]).model_dump().items()}
@@ -181,10 +206,12 @@ async def remote_label_queue(req:Request):
             raise HTTPException(422,"Revisá los datos") from None
         if not all(f[k] for k in ("nombre","pedido","departamento","sucursal")) or any(ord(c)<32 or ord(c)==127 for v in f.values() for c in v):
             raise HTTPException(422,"Completá nombre, pedido, destino y dirección o sucursal")
-        if os.getenv("FOSTERS_REMOTE_LABEL_ENABLED")=="pilot" and (len(data)!=1 or f!=PILOT_FIELDS):
+        if os.getenv("FOSTERS_REMOTE_LABEL_ENABLED")=="pilot" and (len(data)!=1 or f!=PILOT_FIELDS or "manual" in row):
             raise HTTPException(422,"El piloto solo acepta la etiqueta ficticia")
         rows[row["id"]]=f
-    return await _run(_queue,*cfg,rows)
+        if row.get("manual") is True:
+            manual.add(row["id"])
+    return await _run(_queue,*cfg,rows,manual)
 
 @router.post("/remote-label/claim")
 async def remote_label_claim(req:Request):
