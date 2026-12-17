@@ -102,7 +102,7 @@ def _active(page, cutoff, source):
         rows = source.find_active_additions(tag_id=tag, since=since, until=now, max_pages=4)
     return [(cid, added, _hash(page,cid), _hash(page,cid,added.isoformat())) for cid,added in rows if cutoff < added], now
 
-def _feed(path, page, cutoff, source):
+def _feed(path, page, cutoff, source, *, include_tag_added_at=False):
     global _last
     with LOCK:
         now_m = monotonic()
@@ -177,8 +177,9 @@ def _feed(path, page, cutoff, source):
                 ids={row[3] for row in active}
                 _last=(path,page,now_m,ids,has_more)
             ids=_last[3]
-            queue=db.execute("SELECT id,event,fields,state FROM prime WHERE state IN ('review','reserved') ORDER BY added DESC LIMIT 200").fetchall()
-            return {"items":[{"id": r["id"],"status":r["state"],"fields":json.loads(r["fields"])}
+            queue=db.execute("SELECT id,event,fields,state,added FROM prime WHERE state IN ('review','reserved') ORDER BY added DESC LIMIT 200").fetchall()
+            return {"items":[{"id": r["id"],"status":r["state"],"fields":json.loads(r["fields"]),
+                              **({"tagAddedAt":r["added"]} if include_tag_added_at else {})}
                              for r in queue if r["event"] in ids][:50], "more":_last[4]}
 
 def _reserve(path,page,cutoff,source,values):

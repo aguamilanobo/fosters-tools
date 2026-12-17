@@ -81,7 +81,7 @@ def _housekeeping(db,now):
                    AND stamp >= ?)""", (expired,))
 
 def _view(path,page,cutoff,source):
-    draft=_feed(path,page,cutoff,source)
+    draft=_feed(path,page,cutoff,source,include_tag_added_at=not isinstance(source,_PilotInbox))
     with _db(path) as db:
         db.execute("BEGIN IMMEDIATE")
         _table(db)

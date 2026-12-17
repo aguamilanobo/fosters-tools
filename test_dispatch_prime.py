@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import dispatch_prime as prime
+import dispatch_remote_label as remote
 from dispatch_tag_queue import router
 
 app=FastAPI()
@@ -144,3 +145,33 @@ class PrimeTest(unittest.TestCase):
         self.now += prime.RETRY_AFTER
         prime._last = None
         self.assertEqual(self.feed(), [first])
+
+    def test_remote_view_reports_verified_tag_add_time_without_changing_prime_feed(self):
+        remote_url="/dispatch/pancake/remote-label/view"
+        key="s"*43
+        cfg=(self.db,PAGE,NOW-timedelta(hours=1),self.source)
+        with patch.dict(os.environ,{"FOSTERS_REMOTE_LABEL_ENABLED":"1","FOSTERS_REMOTE_LABEL_APP_KEY":key}), patch.object(remote,"_config",return_value=cfg):
+            self.assertEqual(self.c.get(remote_url).status_code,401)
+            self.source.resolve_tag.assert_not_called()
+            outcome=self.c.get(remote_url,headers={"Authorization":"Bearer "+key})
+        self.assertEqual(outcome.status_code,200,outcome.text)
+        data=outcome.json()
+        self.assertEqual(data["items"][0]["tagAddedAt"],(NOW-timedelta(minutes=1)).isoformat())
+        self.assertEqual(data["jobs"],[])
+        self.assertNotIn("tagAddedAt",self.feed()[0])
+
+    def test_remote_pilot_has_no_operational_tag_timestamp(self):
+        source=remote._PilotInbox(PAGE,NOW-timedelta(minutes=1))
+        data=remote._view(self.db,PAGE,NOW-timedelta(hours=1),source)
+        self.assertTrue(data["items"])
+        self.assertNotIn("tagAddedAt",data["items"][0])
+
+    def test_remote_recent_scan_fallback_keeps_verified_timestamp(self):
+        added=NOW-timedelta(minutes=2)
+        def provider(**kwargs):
+            if kwargs.get("by_label"):
+                raise prime.SourceUnavailable("test scoped scan")
+            return [(CID,added)]
+        self.source.find_active_additions.side_effect=provider
+        data=remote._view(self.db,PAGE,NOW-timedelta(hours=1),self.source)
+        self.assertEqual(data["items"][0]["tagAddedAt"],added.isoformat())
