@@ -6,13 +6,13 @@ const base = "https://store.test/products/short?fbclid=fixture_click_123&fst_ad=
 const short = "https://wa.me/15555550123?text=Hola%2C+quiero+consultar";
 const ref = "FST-AAAAAAAAAAAA4AAAAAAAAAAAAAAAAAAA";
 
-function fixture(allowed = true, url = base) {
+function fixture(allowed = true, url = base, shortConsults = false) {
   const storage = new Map(), hooks = new Map(), timers = new Map();
   const sent = [], visits = [], popups = [];
   let next = 0;
   const crypto = {randomUUID: () => "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa"};
   const ctx = {
-    document:{currentScript:{dataset:{collector:"https://collector.test/capture", waNumber:"15555550123"}},
+    document:{currentScript:{dataset:{collector:"https://collector.test/capture", waNumber:"15555550123", shortConsults:shortConsults ? "1" : ""}},
       addEventListener:(name, fn) => hooks.set(name, fn)},
     window:{crypto, Shopify:{customerPrivacy:{marketingAllowed:() => allowed}},
       fetch:(target, init) => new Promise((resolve, reject) => sent.push({target, init, resolve, reject})),
@@ -30,7 +30,7 @@ function fixture(allowed = true, url = base) {
     consent: value=>{allowed=value; hooks.get("visitorConsentCollected")();},
     changePage: value=>{ctx.location.href=value;},
     click(href=short, target="", overrides={}, oldAnchor=null) {
-      const a=oldAnchor ?? {href, target};
+      const a=oldAnchor ?? {href, target, hasAttribute: name=>name==="data-fosters-wa-ref", closest:()=>null};
       const event = {target:{closest:()=>a}, button:0,
         preventDefault(){this.defaultPrevented=true;},
         stopImmediatePropagation(){this.stopped=true;}, ...overrides};
@@ -49,6 +49,7 @@ const flush = () => new Promise(resolve=>setImmediate(resolve));
   page.changePage("https://store.test/collections/all");
   const click=page.click();
   assert.ok(click.event.defaultPrevented);
+  assert.equal(click.event.stopped,undefined,"preserve theme and analytics listeners");
   await flush();
   assert.equal(page.visits.length,0,"must wait for persistence");
   page.click(short,"",{},click.a);
@@ -85,6 +86,20 @@ const flush = () => new Promise(resolve=>setImmediate(resolve));
     await flush();
     assert.deepEqual(fail.visits,[short],mode);
   }
+  // Published template uses unmarked anchors, all with target=_blank.
+  const plain=(section, href=short)=>({href, target:"_blank", hasAttribute:()=>false,
+    closest:selector=>selector.split(",").includes(section) ? {} : null});
+  const live=fixture(true,base,true);
+  for (const section of ["#fst-wa","#fst-pq","#fst-tl","#fst-footer","#fst-mm"]) {
+    assert.ok(live.click(short,"_blank",{},plain(section)).event.defaultPrevented);
+  }
+  assert.equal(live.click(short,"_blank",{},plain("#fst-rv")).event.defaultPrevented,undefined);
+  assert.equal(live.click(short,"_blank",{},plain("#fst-footer","https://wa.me/15555550123")).event.defaultPrevented,undefined);
+  assert.equal(page.click(short,"_blank",{},plain("#fst-wa")).event.defaultPrevented,undefined);
+  await flush();
+  assert.equal(live.sent.length,5);
+  for (const req of live.sent) req.resolve({status:204});
+  await flush();
   const blank=fixture();
   blank.click(short,"_blank");
   assert.equal(blank.popups.length,1,"reserve inside original user gesture");

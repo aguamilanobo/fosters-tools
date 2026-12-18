@@ -40,9 +40,15 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", loadPrivacy, {once: true});
   else loadPrivacy();
   const pending = new WeakSet();
+  const shortConsults = script.dataset.shortConsults === "1";
+  // The published Short layout renders these anchors across both custom Liquid
+  // sections and the layout. Enable this fallback only on the Short template.
+  const shortAreas = "#fst-wa,#fst-pq,#fst-tl,#fst-footer,#fst-mm";
   document.addEventListener("click", (event) => {
     try {
-      const anchor = event.target.closest?.("a[data-fosters-wa-ref]");
+      const anchor = event.target.closest?.("a[href]");
+      if (anchor && !anchor.hasAttribute("data-fosters-wa-ref") &&
+          !(shortConsults && anchor.closest(shortAreas))) return;
       if (!anchor || !allow() || event.defaultPrevented || event.button !== 0 ||
           event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || anchor.download) return;
       const destination = new URL(anchor.href);
@@ -66,8 +72,9 @@
       const ref = "FST-" + window.crypto.randomUUID().replace(/-/g, "").toUpperCase();
       const payload = new URLSearchParams({ref, fbclid: source.raw, clicked_at_ms: String(source.time),
         landing_path: source.landingPath, ad_id: adIdRE.test(source.ad) ? source.ad : ""});
+      // Cancel only the native navigation. Leave propagation available to the
+      // theme menu/FAQ and existing analytics listeners.
       event.preventDefault();
-      event.stopImmediatePropagation();
       if (pending.has(anchor)) return;
       pending.add(anchor);
 

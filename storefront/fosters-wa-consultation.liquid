@@ -1,0 +1,14 @@
+{%- comment -%}
+  Render from layout/theme.liquid once, before </body>, passing the authorized
+  HTTPS collector URL and the digits-only business WhatsApp number.
+  Install the repository storefront JS as theme asset fosters-wa-reference.js.
+  Deliberately scoped to consultative links on the Shorts product only.
+{%- endcomment -%}
+{%- if request.page_type == 'product' and product.handle == 'short-fosters' and collector_url != blank and wa_number != blank -%}
+  <script
+    src="{{ 'fosters-wa-reference.js' | asset_url }}"
+    defer
+    data-collector="{{ collector_url | escape }}"
+    data-wa-number="{{ wa_number | escape }}"
+    data-short-consults="1"></script>
+{%- endif -%}
