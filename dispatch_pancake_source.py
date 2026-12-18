@@ -7,6 +7,8 @@ from datetime import datetime, timezone, timedelta
 import json
 import math
 import re
+import ssl
+from threading import Lock, local
 from time import sleep
 import urllib.error
 import urllib.parse
@@ -26,6 +28,33 @@ class SourceUnavailable(Exception):
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+# Polling creates many short-lived inbox objects, including empty print claims.
+# urllib's default opener owns a full TLS trust store and contains reference
+# cycles. Create neither on an empty claim; share the immutable TLS context
+# and keep one opener per worker thread for actual requests.
+_context_lock = Lock()
+_tls_context = None
+_http_worker = local()
+
+
+def _worker_opener():
+    global _tls_context
+    opener = getattr(_http_worker, "opener", None)
+    if opener is None:
+        with _context_lock:
+            if _tls_context is None:
+                ctx = ssl.create_default_context()
+                ctx.set_alpn_protocols(["http/1.1"])
+                if ctx.post_handshake_auth is not None:
+                    ctx.post_handshake_auth = True
+                _tls_context = ctx
+        opener = urllib.request.build_opener(
+            _NoRedirect(), urllib.request.HTTPSHandler(context=_tls_context)
+        )
+        _http_worker.opener = opener
+    return opener
 
 
 def _object(x):
@@ -58,13 +87,12 @@ class PancakeInbox:
             raise ValueError("Missing page credential")
         self.page = page
         self._token = token
-        self._opener = urllib.request.build_opener(_NoRedirect())
 
     def _get(self, version, path, **query):
         q = urllib.parse.urlencode(dict(query, page_access_token=self._token))
         url = f"https://pages.fm/api/public_api/v{version}/pages/{self.page}/{path}?{q}"
         try:
-            with self._opener.open(urllib.request.Request(url, headers={"Accept":"application/json"}), timeout=6) as res:
+            with _worker_opener().open(urllib.request.Request(url, headers={"Accept":"application/json"}), timeout=6) as res:
                 b = res.read(MAX_BYTES + 1)
             if len(b) > MAX_BYTES:
                 raise SourceUnavailable("Pancake response too large")
