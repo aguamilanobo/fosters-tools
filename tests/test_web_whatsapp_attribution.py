@@ -82,7 +82,23 @@ class AttributionTests(unittest.TestCase):
         }):
             form = {**VALID, "clicked_at_ms": str((epoch - 120) * 1000)}
             self.assertEqual(client.post(endpoint + "capture", data=form).status_code, 403)
-            self.assertEqual(client.post(endpoint + "capture", data=form, headers={"Origin": origin}).status_code, 204)
+            wrong_origin = client.post(endpoint + "capture", data=form, headers={"Origin": "https://other.store.test"})
+            self.assertEqual(wrong_origin.status_code, 403)
+            self.assertNotIn("access-control-allow-origin", wrong_origin.headers)
+            headers = {"Origin": origin}
+            captured = client.post(endpoint + "capture", data=form, headers=headers)
+            self.assertEqual(captured.status_code, 204)
+            self.assertEqual(captured.headers["access-control-allow-origin"], origin)
+            self.assertEqual(captured.headers["vary"], "Origin")
+            self.assertIn("no-store", captured.headers["cache-control"])
+            with store(tmp + "/ledger.db") as db:
+                self.assertEqual(db.execute("SELECT fbc FROM attribution_ref WHERE ref=?", (REF,)).fetchone(),
+                                 ("fb.1." + form["clicked_at_ms"] + "." + form["fbclid"],))
+            self.assertEqual(client.post(endpoint + "capture", data=form, headers=headers).status_code, 204)
+            self.assertEqual(client.post(endpoint + "capture", data={**form, "fbclid": "different_click"},
+                                         headers=headers).status_code, 409)
+            self.assertEqual(client.post(endpoint + "capture", data={**form, "landing_path": "//invalid.test"},
+                                         headers=headers).status_code, 422)
             self.assertEqual(client.post(endpoint + "reconcile", json=paid).status_code, 401)
             self.assertEqual(client.post(endpoint + "reconcile", json=paid, headers={
                 "Authorization": "Bearer " + token,

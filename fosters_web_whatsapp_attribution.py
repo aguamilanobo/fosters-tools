@@ -99,7 +99,12 @@ async def capture(request: Request):
     try:
         with store(target) as db:
             db.execute("BEGIN IMMEDIATE")
-            if not db.execute("SELECT 1 FROM attribution_ref WHERE ref=?", (click[0],)).fetchone():
+            existing = db.execute(
+                "SELECT fbc, ad, landing, clicked FROM attribution_ref WHERE ref=?", (click[0],)
+            ).fetchone()
+            if existing is not None and existing != click[1:5]:
+                raise HTTPException(409, "reference_conflict")
+            if existing is None:
                 for seconds, limit in ((60, MAX_CAPTURES_PER_MINUTE), (86400, MAX_CAPTURES_PER_DAY)):
                     if db.execute("SELECT count(*) FROM attribution_ref WHERE captured >= ?",
                                   (now - seconds,)).fetchone()[0] >= limit:
@@ -108,7 +113,10 @@ async def capture(request: Request):
                 db.execute("INSERT INTO attribution_ref VALUES (?, ?, ?, ?, ?, ?)", click)
     except sqlite3.Error:
         raise HTTPException(503, "capture_unavailable") from None
-    return Response(status_code=204, headers=NO_STORE)
+    # A browser can read the acknowledgement only for the configured storefront.
+    # This runs after SQLite commits; failures never return an acknowledgement.
+    return Response(status_code=204, headers={**NO_STORE, "Access-Control-Allow-Origin": allowed,
+                                               "Vary": "Origin"})
 
 
 def reconcile(db, order, now):
