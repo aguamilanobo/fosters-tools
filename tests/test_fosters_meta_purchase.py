@@ -96,7 +96,10 @@ class Pilot(unittest.TestCase):
                  FOSTERS_META_GRAPH_VERSION="v25.0",FOSTERS_META_DATASET_ID="123456",FOSTERS_META_CAPI_TOKEN="mock")
         self.assertIsNone(config(env,ID))
         env["FOSTERS_META_TEST_EVENT_CODE"]="TEST000"
-        self.assertEqual(config(env,ID),MODE)
+        env["FOSTERS_META_TEST_DATASET_ID"]="123456"
+        self.assertIsNone(config(env,ID))
+        env["FOSTERS_META_TEST_DATASET_ID"]="234567"
+        self.assertEqual(config(env,ID),("test","234567",*MODE[2:]))
         self.assertIsNone(config(env,'V-STUDIO-'+'c'*32))
 
 if __name__=="__main__":

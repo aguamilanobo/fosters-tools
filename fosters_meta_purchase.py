@@ -47,7 +47,10 @@ def config(env, sale_id):
     mode = env.get("FOSTERS_META_PURCHASE_MODE", "")
     if mode not in ("test", "live") or sale_id != env.get("FOSTERS_META_CANARY_SALE_ID"):
         return None
-    dataset = env.get("FOSTERS_META_DATASET_ID", "")
+    live_dataset = env.get("FOSTERS_META_DATASET_ID", "")
+    dataset = env.get("FOSTERS_META_TEST_DATASET_ID", "") if mode == "test" else live_dataset
+    if mode == "test" and (not live_dataset or dataset == live_dataset):
+        return None
     version = env.get("FOSTERS_META_GRAPH_VERSION") or env.get("META_GRAPH_API_VERSION", "")
     token = env.get("FOSTERS_META_CAPI_TOKEN") or env.get("FOSTERS_ATTRIBUTION_META_TOKEN", "")
     test_code = env.get("FOSTERS_META_TEST_EVENT_CODE", "")
@@ -145,9 +148,10 @@ def eligibility(payload: Eligibility, request: Request, response: Response):
     try:
         with store(path()) as db:
             status, _ = candidate(db, payload.ref, now=int(time.time()))
+            ad = db.execute("SELECT ad FROM attribution_ref WHERE ref=?", (payload.ref,)).fetchone() if status == "click_verified" else None
     except sqlite3.Error:
         raise HTTPException(503,"attribution_unavailable") from None
-    return {"status":status,"meta_sent":False}
+    return {"status":status,"meta_sent":False,**({"ad_candidate":ad[0]} if ad and ad[0] and re.fullmatch(r"[0-9]{5,30}", ad[0]) else {})}
 
 @router.post("/purchase", include_in_schema=False)
 def purchase(payload: Purchase, request: Request, response: Response):
