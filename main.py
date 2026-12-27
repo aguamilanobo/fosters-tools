@@ -49,6 +49,8 @@ from fosters_products import (router as fosters_products_router, PRODUCTS as FOS
                               general_reply, campaign_reply, product_opening, normalize_color,
                               clean as clean_fosters)
 app.include_router(fosters_products_router)
+from fosters_sales_v2 import router as fosters_sales_v2_router
+app.include_router(fosters_sales_v2_router)
 from fosters_ads_diagnostic import router as fosters_ads_router
 app.include_router(fosters_ads_router)
 from dispatch_test_send import router as dispatch_test_send_router
