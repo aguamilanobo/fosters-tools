@@ -8,7 +8,7 @@ from typing import Literal
 import re
 import unicodedata
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix='/fosters/v2', tags=['Fosters V2 read-only sales'])
@@ -139,6 +139,16 @@ def quote(data: V2QuoteRequest):
             'shipping_bs':shipping,'payable_total_bs':None,'estimated_total_with_shipping_bs':total+shipping if total is not None and shipping is not None else None,
             'requires_checkout_or_human_confirmation':True,'additional_prepaid_discount_verified':False,'url':url,
             'message':('Precio publicado en la web; confirmar stock, envío y total final antes de pedir QR.' if total is not None else 'Para esta combinación o cantidad, revisá el total en Armá tu Pack; no corresponde inventar descuento.')}
+
+
+@router.get('/quote')
+def quote_single_product(
+    product: str = Query(min_length=1, max_length=100),
+    quantity: int = Query(ge=1, le=100),
+    destination: Literal['scz_capital','interior','unknown'] = 'unknown',
+):
+    """Simple Botcake query adapter: same quote core; no customer identifiers."""
+    return quote(V2QuoteRequest(items=[V2QuoteItem(product=product,quantity=quantity)],destination=destination))
 
 
 class V2SizeRequest(BaseModel):
