@@ -63,6 +63,18 @@ class FostersSalesV2Tests(unittest.TestCase):
         r=self.post('decide-next-action',product='general',asks_for_catalog=True)
         self.assertTrue(r['send_original_media']); self.assertFalse(r['media_sent'])
 
+    def test_simple_get_quote_adapter(self):
+        for product,quantity,destination in [('camisa',3,'scz_capital'),('polo',6,'interior'),('shorts',7,'unknown'),('pantalon',2,'unknown'),('Henley',1,'unknown'),('camisa',6,'unknown')]:
+            with self.subTest(product=product,quantity=quantity):
+                payload={'product':product,'quantity':quantity,'destination':destination}
+                get=self.c.get('/fosters/v2/quote',params=payload)
+                self.assertEqual(get.status_code,200)
+                self.assertEqual(get.json(),self.post('quote',items=[{'product':product,'quantity':quantity}],destination=destination))
+        r=self.c.get('/fosters/v2/quote',params={'product':'camisa','quantity':3})
+        self.assertIsNone(r.json()['shipping_bs'])
+        for params in ({'product':'camisa','quantity':0},{'product':'camisa','quantity':101},{'product':'camisa','quantity':'bad'},{'product':'camisa','quantity':2,'destination':'invalid'},{'product':'x'*101,'quantity':1}):
+            self.assertEqual(self.c.get('/fosters/v2/quote',params=params).status_code,422)
+
     def test_openapi_no_conflicts(self):
         s=self.c.get('/openapi.json').json()
         for path in ('catalog','quote','recommend-size','decide-next-action'):
