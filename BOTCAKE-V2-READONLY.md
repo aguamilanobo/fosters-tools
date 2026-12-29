@@ -3,7 +3,7 @@
 Fuente única alineada con `BOTCAKE-INSTRUCCIONES.md` V20. Todas las rutas `/fosters/v2/*` son **read-only** (no crean ventas, no descuentan stock, no envían fotos y no confirman pagos).
 
 ## Reglas de catálogo y stock (29/12/2026)
-- **Con stock propio (`own_stock_tracked: true`):** `polo` (Bs 280), `shorts` (Bs 250), `shorts_de_bano` (Bs 275), `pantalon` (Bs 300).
+- **Con stock propio (`own_stock_tracked: true`):** `polo` (Bs 280), `shorts` (Bs 250), `shorts_de_bano` (Bs 280), `pantalon` (Bs 300).
 - **Disponible SIN stock propio (`own_stock_tracked: false`):** `camisa` (Camisa Fosters manga larga con cuello, Bs 300 — confirmar disponibilidad con proveedor antes de cobrar).
 - **Pausadas / inactivas hasta enero (sin stock propio):** `henley` y `camisa de lino` (el proveedor se quedó sin stock hasta enero).
 

@@ -29,12 +29,12 @@ class FostersSalesV2Tests(unittest.TestCase):
         c=self.c.get('/fosters/v2/catalog',params={'product':'short de baño'}).json()
         self.assertEqual(len(c['products']),1)
         self.assertEqual(c['products'][0]['id'],'shorts_de_bano')
-        self.assertEqual(c['products'][0]['price_bs'],275)
+        self.assertEqual(c['products'][0]['price_bs'],280)
         self.assertTrue(c['products'][0]['own_stock_tracked'])
         q=self.post('quote',items=[{'product':'malla','quantity':1}],destination='interior')
-        self.assertEqual(q['merchandise_total_bs'],275)
+        self.assertEqual(q['merchandise_total_bs'],280)
         self.assertEqual(q['shipping_bs'],25)
-        self.assertEqual(q['estimated_total_with_shipping_bs'],300)
+        self.assertEqual(q['estimated_total_with_shipping_bs'],305)
         summary=self.post('build-order-summary',
             customer_name='Carlos Méndez',
             department='Santa Cruz',
@@ -46,14 +46,14 @@ class FostersSalesV2Tests(unittest.TestCase):
                 {'product':'short de baño','color':'Verde Oliva','size':'M','quantity':1},
                 {'product':'camisa manga larga','color':'Crema','size':'L','quantity':1},
             ],
-            total_bs=575,
+            total_bs=580,
         )
         self.assertTrue(summary['summary_ready'])
         self.assertFalse(summary['payment_verified'])
         self.assertIn('RESUMEN DE PEDIDO',summary['summary_message'])
         self.assertIn('- 1 × Shorts de baño | Verde Oliva | M',summary['summary_message'])
         self.assertIn('- 1 × Camisas manga larga | Crema | L',summary['summary_message'])
-        self.assertIn('Total: Bs 575',summary['summary_message'])
+        self.assertIn('Total: Bs 580',summary['summary_message'])
         self.assertIn('Pago: pendiente de verificación',summary['summary_message'])
         blocked=self.post('build-order-summary',
             customer_name='Carlos Méndez',department='La Paz',city='La Paz',

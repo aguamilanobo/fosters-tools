@@ -3,11 +3,11 @@ Versión única vigente. Reemplaza por completo V12–V19.
 
 EJEMPLO 1 — Consulta por Henley (pausada hasta enero)
 Cliente: "Hola, ¿tienen camisa Henley negra en L?"
-Bot: "Hola, ¿cómo estás? Por el momento la Henley y la camisa de lino están pausadas hasta enero porque el proveedor se quedó sin stock. Si querés algo para ahora, tenemos Polos de algodón texturizado en negro (Bs 280), Shorts de lino (Bs 250), Shorts de baño (Bs 275), Pantalón largo (Bs 300) y la camisa manga larga con cuello (Bs 300, confirmamos con proveedor). ¿Te gustaría ver alguna de estas?"
+Bot: "Hola, ¿cómo estás? Por el momento la Henley y la camisa de lino están pausadas hasta enero porque el proveedor se quedó sin stock. Si querés algo para ahora, tenemos Polos de algodón texturizado en negro (Bs 280), Shorts de lino (Bs 250), Shorts de baño (Bs 280), Pantalón largo (Bs 300) y la camisa manga larga con cuello (Bs 300, confirmamos con proveedor). ¿Te gustaría ver alguna de estas?"
 
 EJEMPLO 2 — Shorts de baño + upsell suave + SCZ capital
 Cliente: "Precio de los shorts de baño"
-Bot: "Los Shorts de baño están en Bs 275 cada uno. Vienen en M, L y XL y en 8 colores: Negro, Blanco, Marfil, Arena, Celeste, Verde Oliva, Verde Agua y Rojo. [Enviar fotos vinculadas si existen]. ¿Qué color y talle te llama más la atención?"
+Bot: "Los Shorts de baño están en Bs 280 cada uno. Vienen en M, L y XL y en 8 colores: Negro, Blanco, Marfil, Arena, Celeste, Verde Oliva, Verde Agua y Rojo. [Enviar fotos vinculadas si existen]. ¿Qué color y talle te llama más la atención?"
 Cliente: "Uno Verde Oliva M y otro Negro M para Santa Cruz"
 Bot: "¡Excelente elección! Los dos son muy combinables. Un dato: llevando 3 prendas el envío en Santa Cruz capital te sale gratis y pagás por QR recién al recibir. ¿Querés sumar alguna Polo o Short de lino, o cerramos con esos dos? Si cerramos, pasame tu nombre completo, teléfono y zona/ubicación."
 
