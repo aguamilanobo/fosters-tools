@@ -3,11 +3,11 @@ import re
 from dispatch_summary import CITIES, CITY_RE, fold, pick_name
 
 COLORS = (
-    "azul marino", "verde claro", "azul noche", "blanco perla",
-    "celeste", "negro", "negra", "blanco", "blanca", "arena", "crema", "beige", "gris",
-    "marron", "verde", "azul", "perla", "ocre", "bordo", "navy"
+    "azul marino", "verde claro", "verde oliva", "verde agua", "azul noche", "blanco perla",
+    "celeste", "negro", "negra", "blanco", "blanca", "marfil", "arena", "crema", "beige", "gris",
+    "marron", "verde", "azul", "perla", "ocre", "bordo", "rojo", "roja", "navy"
 )
-ITEM = re.compile(r"\b(henleys?|camisas?(?: henley)?|polos?|shorts?|bermudas?|pantalones?|pantalon)\b")
+ITEM = re.compile(r"\b(henleys?|camisas?(?:\s+(?:henley|manga\s+larga|con\s+cuello|fosters|de\s+vestir))?|polos?|shorts?\s+de\s+bano|mallas?(?:\s+de\s+bano)?|trajes?\s+de\s+bano|banador(?:es)?|shorts?|bermudas?|pantalones?|pantalon)\b")
 COLOR_RX = re.compile(r"\b(" + "|".join(COLORS) + r")\b")
 SIZ = re.compile(r"\b(?:(?:talle|talla)\s*[:=-]?\s*|en\s+)(xxl|xl|xs|s|m|l)\b"
                  r"|(?:[,/\-]\s*|\s+)(xxl|xl|xs|s|m|l)\s*[\s.!]*$")
@@ -70,7 +70,9 @@ def _item(value):
     if not size and not adjacent: return ""
     if size and adjacent and (size[1] or size[2]) != adjacent[1]: return ""
     p = products[0][0]
-    if p.startswith(("henley","camisa")): label = "Henley" if "henley" in p else ""
+    if p.startswith("henley") or ("camisa" in p and "henley" in p): label = "Henley"
+    elif p.startswith("camisa"): label = "Camisa manga larga"
+    elif "de bano" in p or p.startswith(("malla", "traje", "banador")): label = "Shorts de baño"
     elif p.startswith(("short","bermuda")): label = "Short"
     elif p.startswith("polo"): label = "Polo"
     else: label = "Pantalón"
@@ -80,18 +82,18 @@ def _item(value):
     quantity = 1 if not q else int(q[1]) if q[1].isdigit() else {"un":1,"una":1,"dos":2,"tres":3,"cuatro":4}[q[1]]
     if not 1 <= quantity <= 50:
         return ""
-    color = {"negra":"negro","blanca":"blanco","navy":"azul marino"}.get(colors[0][0], colors[0][0])
+    color = {"negra":"negro","blanca":"blanco","roja":"rojo","navy":"azul marino"}.get(colors[0][0], colors[0][0])
     sz = ((size[1] or size[2]) if size else adjacent[1]).upper()
     return f"{quantity} × {label} {color} {sz}"
 
 def _items(text, checkout=False):
-    parts = re.split(r"[\r\n;]+|\s+(?:y|más|\+)\s+(?=(?:\d{1,2}\s*[x×]?\s*|un(?:a)?\s+|otro\s+)?(?:henley|polo|short|bermuda|camisa|pantal))", text, flags=re.I)
+    parts = re.split(r"[\r\n;]+|\s+(?:y|más|\+)\s+(?=(?:\d{1,2}\s*[x×]?\s*|un(?:a)?\s+|otro\s+)?(?:henley|polo|short|bermuda|malla|traje|ba[ñn]ador|camisa|pantal))", text, flags=re.I)
     out = []
     for part in parts:
         s = re.sub(r"^[^\w]+","",fold(part))
         if not ITEM.search(s):
             continue
-        if checkout and not re.match(r"^[\s>*•-]*(?:\d{1,2}\s*[x×]?\s*|un(?:a)?\s+)?(?:henley|polo|short|bermuda|camisa|pantal)", s):
+        if checkout and not re.match(r"^[\s>*•-]*(?:\d{1,2}\s*[x×]?\s*|un(?:a)?\s+)?(?:henley|polo|short|bermuda|malla|traje|banador|camisa|pantal)", s):
             continue
         x = _item(part)
         if not x:
@@ -329,7 +331,7 @@ def extract_dispatch(rows):
         if "?" not in text and not re.search(r"\b(?:precio|cuanto|tienen|disponible|tambien|o|capaz|tal vez)\b",s):
             item=_items(text)
             if item and (re.search(r"\b(?:quiero|llevo|elijo|confirmo|dame|manda|me quedo|prefiero)\b",s)
-                         or re.match(r"^(?:\d{1,2}\s*[x×]?\s*)?(?:polo|henley|short|bermuda|pantal)",s)):
+                         or re.match(r"^(?:\d{1,2}\s*[x×]?\s*)?(?:polo|henley|camisa|short|malla|traje|banador|bermuda|pantal)",s)):
                 if CHANGE.search(s): variant_options=[item]
                 elif item not in variant_options: variant_options.append(item)
                 buyer_selected=item
@@ -421,7 +423,7 @@ UNIT_COLOR = re.compile(r"\b(?:uno|una)\s+(" + "|".join(COLORS) + r")\b")
 
 def _split_correction(s, old):
     summary=COLOR_SPLIT.search(s)
-    variants=[re.fullmatch(r"(\d+) × (Henley|Short|Polo|Pantalón) .+",x) for x in old.split(" / ")]
+    variants=[re.fullmatch(r"(\d+) × (Henley|Camisa manga larga|Shorts de baño|Short|Polo|Pantalón) .+",x) for x in old.split(" / ")]
     if not summary or not all(variants) or len({m[2] for m in variants})!=1:
         return ""
     colors=[{"blanca":"blanco","negra":"negro","navy":"azul marino"}.get(x,x) for x in UNIT_COLOR.findall(summary[3])]
@@ -463,7 +465,7 @@ def _summary_parts(text):
     return parts
 
 def _summary_items(value, size="", color=""):
-    chunks = re.split(r"\s*[/;\n]+\s*|\s+(?:y|más|\+)\s+(?=(?:\d{1,2}\s*[x×]?\s*|un(?:a)?\s+)?(?:henley|polo|short|bermuda|camisa|pantal))",value,flags=re.I)
+    chunks = re.split(r"\s*[/;\n]+\s*|\s+(?:y|más|\+)\s+(?=(?:\d{1,2}\s*[x×]?\s*|un(?:a)?\s+)?(?:henley|polo|short|bermuda|malla|traje|ba[ñn]ador|camisa|pantal))",value,flags=re.I)
     items=[]
     for chunk in chunks:
         chunk=RECAP_ITEM.sub("",chunk).strip(" *•-")
@@ -495,7 +497,7 @@ def _staff_summary(text):
         if RECAP_ITEM.match(ln):
             label_items.append(RECAP_ITEM.sub("",ln))
             continue
-        if ITEM.search(s) and re.match(r"^(?:(?:\d{1,2}|un|una|dos|tres|cuatro)\s*[x×]?\s+)?(?:henley|polo|short|bermuda|camisa|pantal)",s):
+        if ITEM.search(s) and re.match(r"^(?:(?:\d{1,2}|un|una|dos|tres|cuatro)\s*[x×]?\s+)?(?:henley|polo|short|bermuda|malla|traje|banador|camisa|pantal)",s):
             naked_items.append(ln)
             continue
         route=ROUTE.match(s)

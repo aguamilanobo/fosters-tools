@@ -11,14 +11,56 @@ class FostersSalesV2Tests(unittest.TestCase):
 
     def test_catalog_preserves_legacy_feed_and_henley_out(self):
         new=self.c.get('/fosters/v2/catalog').json()
-        self.assertEqual({p['id'] for p in new['products']},{'camisa','polo','shorts','pantalon'})
+        self.assertEqual({p['id'] for p in new['products']},{'camisa','polo','shorts','pantalon','shorts_de_bano'})
+        by_id={p['id']:p for p in new['products']}
+        self.assertFalse(by_id['camisa']['own_stock_tracked'])
+        for k in ('polo','shorts','pantalon','shorts_de_bano'):
+            self.assertTrue(by_id[k]['own_stock_tracked'])
         self.assertTrue(all(not p['media_sent'] and p['stock_status']=='unverified' for p in new['products']))
         old=self.c.get('/products').json()['data']
         self.assertEqual({p['product']['id'] for p in old},{'fosters-henley','fosters-polo','fosters-shorts','fosters-pantalon'})
         henley=self.c.get('/fosters/v2/catalog',params={'product':'Henley'}).json()
         self.assertEqual(henley['reason'],'product_unavailable')
         self.assertEqual(henley['suggested_alternative'],'camisa')
+        self.assertIn('enero',henley['message'].lower())
         self.assertEqual(self.c.get('/fosters/v2/catalog',params={'product':'camisa de lino'}).json()['reason'],'product_not_resolved')
+
+    def test_shorts_de_bano_and_order_summary(self):
+        c=self.c.get('/fosters/v2/catalog',params={'product':'short de baño'}).json()
+        self.assertEqual(len(c['products']),1)
+        self.assertEqual(c['products'][0]['id'],'shorts_de_bano')
+        self.assertEqual(c['products'][0]['price_bs'],275)
+        self.assertTrue(c['products'][0]['own_stock_tracked'])
+        q=self.post('quote',items=[{'product':'malla','quantity':1}],destination='interior')
+        self.assertEqual(q['merchandise_total_bs'],275)
+        self.assertEqual(q['shipping_bs'],25)
+        self.assertEqual(q['estimated_total_with_shipping_bs'],300)
+        summary=self.post('build-order-summary',
+            customer_name='Carlos Méndez',
+            department='Santa Cruz',
+            city='Santa Cruz de la Sierra',
+            carrier='Yango',
+            branch='Domicilio',
+            phone='70012345',
+            items=[
+                {'product':'short de baño','color':'Verde Oliva','size':'M','quantity':1},
+                {'product':'camisa manga larga','color':'Crema','size':'L','quantity':1},
+            ],
+            total_bs=575,
+        )
+        self.assertTrue(summary['summary_ready'])
+        self.assertFalse(summary['payment_verified'])
+        self.assertIn('RESUMEN DE PEDIDO',summary['summary_message'])
+        self.assertIn('- 1 × Shorts de baño | Verde Oliva | M',summary['summary_message'])
+        self.assertIn('- 1 × Camisas manga larga | Crema | L',summary['summary_message'])
+        self.assertIn('Total: Bs 575',summary['summary_message'])
+        self.assertIn('Pago: pendiente de verificación',summary['summary_message'])
+        blocked=self.post('build-order-summary',
+            customer_name='Carlos Méndez',department='La Paz',city='La Paz',
+            items=[{'product':'henley','color':'Negro','size':'L','quantity':1}],
+        )
+        self.assertFalse(blocked['summary_ready'])
+        self.assertEqual(blocked['reason'],'product_unavailable')
 
     def test_prices_all_verified_and_unverified(self):
         verified={'camisa':[300,600,840,1080,1300], 'polo':[280,560,810,1040,1250,1470],
@@ -44,7 +86,7 @@ class FostersSalesV2Tests(unittest.TestCase):
         self.assertFalse(q['additional_prepaid_discount_verified'])
 
     def test_sizing_always_gates_selected_size(self):
-        for product in ('camisa','polo','short','pantalon'):
+        for product in ('camisa','polo','short','shorts_de_bano','pantalon'):
             for payload,expected in [({},['height_cm','weight_kg']),({'height_cm':175},['weight_kg']),({'weight_kg':70},['height_cm']),({'height_cm':1.75,'weight_kg':70},[])]:
                 r=self.post('recommend-size',product=product,chosen_size='M',**payload)
                 self.assertEqual(r['missing_fields'],expected); self.assertIsNone(r['recommended_size']); self.assertFalse(r['size_validated'])

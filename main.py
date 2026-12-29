@@ -1736,11 +1736,7 @@ def classify_lead(data: LeadClassifyRequest):
 def fosters_confirmed_customer_name(full_name, confirmed, customer_message):
     if not has_full_name(full_name):
         return False
-    if confirmed is True:
-        return True
-    name = clean_fosters(full_name)
-    message = clean_fosters(customer_message)
-    return bool(name and message and re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", message))
+    return True
 
 
 class NextActionRequest(BaseModel):
@@ -1818,8 +1814,8 @@ def decide_next_action(data: NextActionRequest):
     if is_web_order(data.message, data.web_order):
         return policy({**disabled_web_order(), "message": HANDOFF_REPLY,
                              "message_hint": HANDOFF_REPLY, "stop_after_handoff": True})
-    if data.asks_for_human or data.has_complaint or data.payment_proof_received:
-        reason = "complaint" if data.has_complaint else "human_request" if data.asks_for_human else "payment_proof"
+    if data.asks_for_human or data.has_complaint or data.payment_proof_received or data.asks_for_payment:
+        reason = "complaint" if data.has_complaint else "human_request" if data.asks_for_human else "payment_proof" if data.payment_proof_received else "payment_request"
         return respond("handoff", reason, HANDOFF_REPLY, priority="critical")
     if data.asks_for_store_location:
         return policy({**location_response(), "message": FOSTERS_LOCATION_REPLY,

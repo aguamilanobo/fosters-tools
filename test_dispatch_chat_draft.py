@@ -131,6 +131,21 @@ class TestChatDraft(unittest.TestCase):
         self.assertNotIn("Polo",f["pedido"])
         self.assertEqual(f["nombre"],"")
 
+    def test_camisa_manga_larga_extracted_and_paginated_messages_allowed(self):
+        filler = [(1, "customer", f"consulta {i}") for i in range(36)]
+        recap = [(25, "staff", "Nombre: Carlos Prueba\nPedido: 1 Camisa manga larga azul marino L\nDepartamento: Santa Cruz\nSucursal: Yango")]
+        p = self.payload(filler + recap)
+        # Assign distinct descending timestamps to satisfy strict monotonic ordering check
+        for idx, m in enumerate(p["messages"]):
+            m["inserted_at"] = f"2026-12-09T18:{59-idx:02}:00Z" if idx < 30 else f"2026-12-09T17:{89-idx:02}:00Z"
+        p["messages"][0]["original_message"] = "Nombre: Carlos Prueba\nPedido: 1 Camisa manga larga azul marino L\nDepartamento: Santa Cruz\nSucursal: Yango"
+        # Wait: ensure recap is at minute 18:20 before stamp 18:30
+        base_stamp = datetime(2026, 12, 9, 19, 30, tzinfo=timezone.utc)
+        d = prepare_draft(self.page, self.cid, base_stamp, p)
+        self.assertEqual(d["fields"]["nombre"], "Carlos Prueba")
+        self.assertEqual(d["fields"]["pedido"], "1 × Camisa manga larga azul marino L")
+        self.assertEqual(d["fields"]["departamento"], "Santa Cruz de la Sierra")
+
     def test_do_not_derive_phone_from_unlinked_or_hidden_identifier(self):
         from dispatch_extraction import whatsapp_profile_phone
         for p in (
@@ -175,3 +190,14 @@ class TestChatDraft(unittest.TestCase):
         p=self.payload([(3,"staff","Nombre: Ana Persona Ficticia\nPedido: 1 Polo negro talle L\nDepartamento: Potosí\nSucursal: Terminal Sur\nTransporte: Trans Tupiza")])
         f=prepare_draft(self.page,self.cid,self.stamp,p)["fields"]
         self.assertEqual(f["sucursal"],"Terminal Sur · Transporte: Trans Tupiza")
+
+    def test_henley_vs_camisa_manga_larga_and_shorts_de_bano(self):
+        p = self.payload([
+            (3, "staff", "Nombre: Valeria Paredes\nDepartamento: Santa Cruz\nTeléfono: 70012345\nPedido: 1 henley blanco M / 1 camisa manga larga crema L / 1 short de baño verde oliva M / 1 malla roja XL / 1 short arena L"),
+        ])
+        f = prepare_draft(self.page, self.cid, self.stamp, p)["fields"]
+        self.assertIn("1 × Henley blanco M", f["pedido"])
+        self.assertIn("1 × Camisa manga larga crema L", f["pedido"])
+        self.assertIn("1 × Shorts de baño verde oliva M", f["pedido"])
+        self.assertIn("1 × Shorts de baño rojo XL", f["pedido"])
+        self.assertIn("1 × Short arena L", f["pedido"])

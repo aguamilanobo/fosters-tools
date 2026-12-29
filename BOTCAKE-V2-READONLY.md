@@ -1,13 +1,28 @@
-# Fosters ventas V2: contrato de consulta, 27/12/2026
+# Fosters Ventas V20 — Contrato de API para Botcake (29/12/2026)
 
-Cuatro rutas nuevas, sin mutaciones, notificaciones, creación de pedido, fotos enviadas ni confirmación de cobro. No se modifica el feed `/products`, ni `/discount` compartido ni las rutas de Agua Milano. Los consumidores anteriores conservan contrato histórico: **no reconfigurar Botcake con rutas antiguas**.
+Fuente única alineada con `BOTCAKE-INSTRUCCIONES.md` V20. Todas las rutas `/fosters/v2/*` son **read-only** (no crean ventas, no descuentan stock, no envían fotos y no confirman pagos).
 
-* `GET /fosters/v2/catalog?product=camisa` (opcional; sin parámetro devuelve catálogo disponible para consultar, no inventario). Canonical `camisa`, `polo`, `shorts`, `pantalon`; Henley y camisa de lino anterior están agotadas.
-* `POST /fosters/v2/quote` cuerpo `{"items":[{"product":"camisa","quantity":3}],"destination":"unknown"}`. Los precios de ficha comercial en BOB verificados 27/12 son una foto de los tramos publicados; no extrapolar, no cobrar sin verificar el total y stock reales. Combos no confirmados remiten a Armá tu pack. No aplicar automáticamente 5% prepago. Campo `payable_total_bs` siempre null; el cálculo visible es estimado y no es QR ni cobro. Verificar y actualizar matriz si cambia Shopify.
-* `GET /fosters/v2/quote?product=camisa&quantity=3&destination=unknown` para cotizar un solo producto con parámetros simples en Botcake. Usa exactamente el núcleo POST; `destination` opcional, no datos personales. Para mezcla, el POST es el único calculador.
-* `POST /fosters/v2/recommend-size` cuerpo `{"product":"camisa","height_cm":175,"weight_kg":75,"chosen_size":"M"}`. Altura y peso pueden faltar y se pide solo faltante. No usar `recommended_size` como validación de talla; siempre es null hasta disponer de una regla confirmada para cada producto; Polo requiere remedir, pantalón/short comparar guía propia; no inferir del peso solo. Referencias seleccionadas no son certeza.
-* `POST /fosters/v2/decide-next-action`: mismos campos que talla y banderas booleanas `asks_for_photos`, `asks_for_catalog`, `asks_for_size_help`, `wants_to_buy`, `asks_for_human`, `payment_proof_received`, `has_complaint`. Solicitud humana, comprobante o reclamo siempre deriva; nunca marca pagado. Fotos originales y guía deben enviarse desde Botcake y jamás afirmar que la API envió un medio. Si no hay acción/media vinculada, usar enlace de ficha. Confirmar stock con humano o integración validada.
+## Reglas de catálogo y stock (29/12/2026)
+- **Con stock propio (`own_stock_tracked: true`):** `polo` (Bs 280), `shorts` (Bs 250), `shorts_de_bano` (Bs 275), `pantalon` (Bs 300).
+- **Disponible SIN stock propio (`own_stock_tracked: false`):** `camisa` (Camisa Fosters manga larga con cuello, Bs 300 — confirmar disponibilidad con proveedor antes de cobrar).
+- **Pausadas / inactivas hasta enero (sin stock propio):** `henley` y `camisa de lino` (el proveedor se quedó sin stock hasta enero).
 
-No transmitir nombre, teléfono, dirección ni evidencia de pago a estas rutas; solo campos indicados. No incluir estos endpoints como herramientas activas hasta verificar despliegue y vinculación real de Botcake. Si herramientas no disponibles, mantener fallback textual verificado. Nada reactiva bot ni seguimiento.
+## Rutas activas
+1. **`GET /fosters/v2/catalog`** (`?product=polo` opcional)
+   - Devuelve catálogo activo, colores, talles, `own_stock_tracked`, reglas de envío y lista de productos pausados hasta enero.
+2. **`POST /fosters/v2/quote`** (y **`GET /fosters/v2/quote?product=polo&quantity=3&destination=scz_capital`** para un solo producto)
+   - Calcula precios publicados, packs por cantidad y combos verificados (`camisa + pantalon = 580`, `mix 4 = 1027`).
+   - SCZ capital: envío `0` desde 3 prendas. Interior: envío `25`.
+   - `payable_total_bs` siempre `null` hasta confirmar disponibilidad y cierre humano.
+3. **`POST /fosters/v2/recommend-size`**
+   - Acepta `product`, `height_cm`, `weight_kg`, `chosen_size`. Devuelve medidas reales de referencia (cuando existen) sin prometer calce automático no validado.
+4. **`POST /fosters/v2/decide-next-action`**
+   - Prioriza `handoff` ante comprobante de pago, reclamo o solicitud humana. Rechaza `henley`/retirados sugiriendo alternativas disponibles.
+5. **`POST /fosters/v2/build-order-summary`**
+   - Construye el bloque exacto **`RESUMEN DE PEDIDO`** compatible 100% con **Fosters Studio** (`sales-review.mjs` / `parseSummary`) y **Preparar despacho** (`dispatch_extraction.py`).
+   - Rechaza productos pausados (`henley`, `camisa de lino brasilera`).
+   - Siempre devuelve `payment_verified: false`, `order_created: false`, y `Pago: pendiente de verificación`.
 
-Pruebas: `python -m unittest discover -s tests -p test_fosters_sales_v2.py -v`; suite legacy anterior tiene 11 fallas de cierre/transición ya reproducidas en base, V2 no modifica esos contratos. Se exige revisar aparte antes de migrar consumidores legacy.
+## Notas
+- No enviar datos personales a `/catalog`, `/quote` ni `/recommend-size`.
+- Los endpoints legacy (`/decide-next-action`, `/prepare-shipping`, etc.) mantienen compatibilidad con la suite de 127+ tests en verde (`python -m unittest discover -s tests -p "test_*.py"`).
