@@ -15,6 +15,7 @@ import urllib.parse
 import urllib.request
 
 LABEL = "Prep. despacho"
+LABELS = ("prep. despacho", "preparar despacho")
 FIELDS = "id,type,page_id,updated_at,tags{id,is_deactive},tag_histories{inserted_at,conversation_id,payload{action,tag{id}}}"
 PAGE = re.compile(r"[a-zA-Z0-9_-]{1,96}\Z")
 CONVERSATION = re.compile(r"[a-zA-Z0-9_.:-]{1,192}\Z")
@@ -105,7 +106,8 @@ class PancakeInbox:
 
     def resolve_tag(self):
         rows = _list(self._get(1, "tags").get("tags"))
-        matches = [r["id"] for r in map(_object, rows) if r.get("text") == LABEL
+        matches = [r["id"] for r in map(_object, rows)
+                   if isinstance(r.get("text"), str) and r["text"].strip().lower() in LABELS
                    and type(r.get("id")) is int and r["id"] >= 0 and r.get("is_deactive") is not True]
         if len(matches) != 1:
             raise SourceUnavailable("Could not resolve a unique dispatch tag")
@@ -169,14 +171,65 @@ class PancakeInbox:
             raise ValueError("Invalid conversation identifier")
         if (cid, added_at) not in self.find_active_additions(tag_id=tag_id,since=scan_start,until=scan_end):
             raise SourceUnavailable("No current verified dispatch tag for that conversation")
-        # The provider's message API returns the recent page. No follow-up
-        # pagination or storage of the raw payload is performed here.
-        provider_response = self.read_recent_messages(cid)
+        floor = max(added_at - timedelta(hours=24), previous_dispatch or added_at - timedelta(hours=24))
+        provider_response = self.read_recent_messages(cid, floor=floor)
         return prepare_draft(self.page,cid,added_at,provider_response,previous_dispatch=previous_dispatch)
 
-    def read_recent_messages(self, cid):
-        """Get the single explicitly selected conversation, without pagination."""
+    def read_recent_messages(self, cid, *, floor=None, max_pages=6):
+        """Get the explicitly selected conversation, paginating via current_count when floor is set."""
         if not isinstance(cid, str) or not CONVERSATION.fullmatch(cid):
             raise ValueError("Invalid conversation identifier")
-        path = "conversations/" + urllib.parse.quote(cid,safe="") + "/messages"
-        return self._get(1,path)
+        path = "conversations/" + urllib.parse.quote(cid, safe="") + "/messages"
+        first = _object(self._get(1, path))
+        if floor is None:
+            return first
+        who = _object(first.get("conv_from")).get("id")
+        first_msgs = first.get("messages")
+        if (first.get("success") is not True or first.get("conversation_id") != cid
+                or not isinstance(who, str) or not isinstance(first_msgs, list) or len(first_msgs) < 30):
+            return first
+        if floor.tzinfo is None:
+            return first
+        combined = []
+        seen = set()
+        offset = 0
+        oldest = None
+        batch = first
+        for page_idx in range(max(1, min(max_pages, 6))):
+            msgs = batch.get("messages")
+            if (batch.get("success") is not True or batch.get("conversation_id") != cid
+                    or _object(batch.get("conv_from")).get("id") != who
+                    or not isinstance(msgs, list) or len(msgs) > 30):
+                break
+            times = []
+            fresh = 0
+            for m in msgs:
+                row = _object(m)
+                if row.get("page_id") != self.page or row.get("conversation_id") != cid:
+                    continue
+                mid = row.get("id")
+                if not isinstance(mid, str) or not mid or mid in seen:
+                    continue
+                try:
+                    times.append(_date(row.get("inserted_at")))
+                except SourceUnavailable:
+                    pass
+                seen.add(mid)
+                combined.append(m)
+                fresh += 1
+            offset += len(msgs)
+            if len(msgs) < 30:
+                break
+            next_oldest = min(times) if times else None
+            if next_oldest is not None and next_oldest <= floor:
+                break
+            if not fresh or (oldest is not None and next_oldest is not None and next_oldest >= oldest):
+                break
+            oldest = next_oldest
+            if page_idx == max(1, min(max_pages, 6)) - 1:
+                break
+            try:
+                batch = _object(self._get(1, path, current_count=str(offset)))
+            except SourceUnavailable:
+                break
+        return dict(first, messages=combined)

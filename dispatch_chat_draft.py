@@ -43,7 +43,7 @@ def prepare_draft(page, cid, added_at, response, *, previous_dispatch=None, allo
     if not isinstance(customer, str) or not customer:
         return fallback()
     messages = payload.get("messages")
-    if not isinstance(messages, list) or len(messages) > 32:
+    if not isinstance(messages, list) or len(messages) > 200:
         return fallback()
     rows = []
     archived = []

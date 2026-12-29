@@ -23,6 +23,42 @@ class SourceTest(TestCase):
         with self.assertRaises(SourceUnavailable):
             self.src.resolve_tag()
 
+    def test_resolves_preparar_despacho_alias(self):
+        self.src._get = Mock(return_value={"tags":[{"id":12,"text":"  Preparar despacho  "}]})
+        self.assertEqual(self.src.resolve_tag(), 12)
+        self.src._get.return_value["tags"].append({"id":13,"text":"Prep. despacho"})
+        with self.assertRaises(SourceUnavailable):
+            self.src.resolve_tag()
+
+    def test_read_recent_messages_paginates_past_30(self):
+        from datetime import timedelta
+        base = datetime(2026, 12, 9, 18, 30, tzinfo=timezone.utc)
+        def mk_msg(idx):
+            return {
+                "id": f"m-{idx}",
+                "page_id": "waba_test",
+                "conversation_id": "thread-1",
+                "type": "INBOX",
+                "inserted_at": (base - timedelta(minutes=idx)).isoformat(),
+                "original_message": f"msg {idx}",
+            }
+        offsets = []
+        def fake_get(version, path, **query):
+            off = int(query.get("current_count", "0"))
+            offsets.append(off)
+            count = 30 if off == 0 else 10
+            return {
+                "success": True,
+                "conversation_id": "thread-1",
+                "conv_from": {"id": "wa_59170001234"},
+                "messages": [mk_msg(off + i) for i in range(count)],
+            }
+        self.src._get = Mock(side_effect=fake_get)
+        res = self.src.read_recent_messages("thread-1", floor=base - timedelta(hours=2))
+        self.assertEqual(offsets, [0, 30])
+        self.assertEqual(len(res["messages"]), 40)
+        self.assertEqual(res["messages"][39]["id"], "m-39")
+
     def test_no_historical_removed_conflicted_or_unrelated(self):
         self.src._get = Mock(return_value={"conversations":[
             self.row(("17:45","add"),cid="old"), self.row(("18:01","add"),("18:02","remove"),cid="removed"),
