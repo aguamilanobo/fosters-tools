@@ -89,14 +89,16 @@ class PrimeTest(unittest.TestCase):
         self.source.find_active_additions.assert_called_with(
             tag_id=11,since=NOW-prime.WINDOW,until=NOW,max_pages=4,by_label=True
         )
-        self.source.read_recent_messages.assert_called_once_with(CID)
+        self.source.read_recent_messages.assert_called_once()
+        self.assertEqual(self.source.read_recent_messages.call_args.args, (CID,))
+        self.assertIn("floor", self.source.read_recent_messages.call_args.kwargs)
 
     def test_existing_empty_review_backfills_without_changing_id(self):
         self.source.read_recent_messages.return_value["messages"]=[]
         blank=self.feed()[0]
         self.assertFalse(any(blank["fields"].values()))
         with prime._db(self.db) as db:
-            db.execute("DELETE FROM prime_projection_v5")
+            db.execute("DELETE FROM prime_projection_v6")
             db.commit()
         self.source.read_recent_messages.return_value["messages"]=[
             {"id":"new","conversation_id":CID,"page_id":PAGE,"type":"INBOX",

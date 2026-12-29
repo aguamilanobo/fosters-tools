@@ -80,4 +80,6 @@ class TestDeliveryBlock(unittest.TestCase):
             with patch.object(provider,"resolve_tag",return_value=TAG),patch.object(provider,"_get",return_value={"conversations":[meta,already]}),patch.object(provider,"read_recent_messages",return_value=payload(msg(1,"customer",OLD,SHIP))) as read,patch.object(prime,"_utc",return_value=NOW),patch.object(prime,"_last",None),patch.object(prime,"sleep"):
                 rows=prime._feed(f,PAGE,NOW-timedelta(hours=10),provider)["items"]
                 self.assertEqual([(r["id"],r["fields"]["nombre"],r["status"]) for r in rows],[("3"*32,"Mateo Ríos","review")])
-                read.assert_called_once_with(CID)
+                read.assert_called_once()
+                self.assertEqual(read.call_args.args, (CID,))
+                self.assertIn("floor", read.call_args.kwargs)

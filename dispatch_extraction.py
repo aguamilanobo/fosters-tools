@@ -60,7 +60,11 @@ def _name(s):
     return n
 
 def _item(value):
-    s = fold(value).strip(" *•-")
+    cleaned = re.sub(r"\s*(?:[—–-]|\|)\s*(?:bs\.?\s*\d[\d.,]*|\d[\d.,]*\s*bs\.?)\s*$", "", fold(value), flags=re.I)
+    cleaned = re.sub(r"\s*\(\s*(?:bs\.?\s*\d[\d.,]*|\d[\d.,]*\s*bs\.?)\s*\)\s*$", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"\s*\|\s*", " ", cleaned)
+    cleaned = re.sub(r"\b(henleys?|camisas?(?:\s+(?:de\s+lino\s+)?manga\s+larga|\s+con\s+cuello|\s+fosters|\s+de\s+vestir)?|polos?|shorts?\s+de\s+bano|mallas?(?:\s+de\s+bano)?|trajes?\s+de\s+bano|banador(?:es)?|shorts?|bermudas?|pantalones?|pantalon)\s+fosters\b", r"\1", cleaned)
+    s = re.sub(r"\s+", " ", cleaned).strip(" *•-")
     products = list(ITEM.finditer(s))
     colors = list(COLOR_RX.finditer(s))
     if len(products) != 1 or len(colors) != 1:
@@ -134,7 +138,8 @@ def _labeled(text):
         if key in {"ci","c i","c.i.","cedula","carnet","documento"}: normal="ci"
         if key in {"telefono","celular","whatsapp","numero de contacto","numero de celular"}: normal="telefono"
         if key in {"departamento","ciudad","destino","departamento/ciudad","departamento / ciudad"}: normal="departamento"
-        if key in {"direccion","direccion de envio","ubicacion","zona","direccion de entrega","sucursal","agencia","transporte","barrio","recoger en","retiro en","entrega en","recojo en","recibir en","envio a","punto de entrega","retirar en","recoger por","recojer en","recoger en sucursal","entregar en","agencia de retiro","envio en"}: normal="sucursal"
+        if key in {"transporte","transportista","empresa de transporte"}: normal="_transporte"
+        elif key in {"direccion","direccion de envio","ubicacion","zona","direccion de entrega","sucursal","agencia","barrio","recoger en","retiro en","entrega en","recojo en","recibir en","envio a","punto de entrega","retirar en","recoger por","recojer en","recoger en sucursal","entregar en","agencia de retiro","envio en"}: normal="sucursal"
         if not normal:
             if not pending: continue
             normal,data=pending,line
@@ -152,6 +157,14 @@ def _labeled(text):
             v=_trim(v,MAX_LABEL)
             if fold(v) in {"n/a","na","sin indicar","ninguna","no","-","no aplica","por definir","pendiente"}: v=""
         if v: out[normal]=v
+    transporte = out.pop("_transporte", "")
+    if transporte:
+        transporte_norm = CARRIER_NAMES.get(fold(transporte), transporte)
+        branch = out.get("sucursal", "")
+        if branch and fold(branch) != fold(transporte_norm):
+            out["sucursal"] = f"{branch[:70]} · Transporte: {transporte_norm[:34]}"
+        else:
+            out["sucursal"] = transporte_norm[:MAX_LABEL]
     return out
 
 
@@ -352,8 +365,26 @@ def extract_dispatch(rows):
     return output
 
 
-CARRIER_NAME = re.compile(r"\b(?:el dorado|copacabana|trans(?:porte)? tupiza)\b")
-CARRIER_NAMES = {"el dorado":"El Dorado", "copacabana":"Copacabana", "trans tupiza":"Trans Tupiza", "transporte tupiza":"Trans Tupiza"}
+CARRIER_NAME = re.compile(r"\b(?:el dorado|trans(?:porte)? copacabana|copacabana|trans(?:porte)? tupiza|flota bolivar|6 de octubre|expreso tarija|todo turismo|trans(?:porte)? quirquincho|trans(?:porte)? azul|yango|recojo en oficina|delivery)\b")
+CARRIER_NAMES = {
+    "el dorado": "El Dorado",
+    "trans copacabana": "Trans Copacabana",
+    "transporte copacabana": "Copacabana",
+    "copacabana": "Copacabana",
+    "trans tupiza": "Trans Tupiza",
+    "transporte tupiza": "Trans Tupiza",
+    "flota bolivar": "Flota Bolívar",
+    "6 de octubre": "6 de Octubre",
+    "expreso tarija": "Expreso Tarija",
+    "todo turismo": "Todo Turismo",
+    "trans quirquincho": "Trans Quirquincho",
+    "transporte quirquincho": "Trans Quirquincho",
+    "trans azul": "Trans Azul",
+    "transporte azul": "Trans Azul",
+    "yango": "Yango",
+    "recojo en oficina": "Recojo en oficina",
+    "delivery": "Delivery",
+}
 BRANCH = re.compile(r"\b(?:zona (?:sur|norte|este|oeste|centro)|(?:sucursal|agencia) (?:[a-z]+ ?){1,5})\b")
 YES = re.compile(r"^(?:si\b|dale\b|correcto\b|perfecto\b|de acuerdo\b|esta bien\b)")
 EXPLICIT_T = re.compile(r"^(?:transporte|transportista|empresa de transporte|envio por|enviame por|envieme por|mandame por|mande por|por transporte)\s*[:\-]?\s+(.+)$")
@@ -380,11 +411,12 @@ def _route_context(rows, current="", department=""):
     pending=""
     proposed_at=-1
     for j,(_,_,role,text) in enumerate(rows):
-        if role=="bot" or len(text)>5000:
+        if len(text)>5000:
             continue
+        is_bot = role == "bot"
         s=fold(text)
         known=_carrier(text)
-        if role=="staff" and "?" in text and known and re.search(r"\b(?:por|transporte)\b",s):
+        if not is_bot and role=="staff" and "?" in text and known and re.search(r"\b(?:por|transporte)\b",s):
             pending,proposed_at=known,j
             continue
         if "?" in text:
@@ -393,6 +425,8 @@ def _route_context(rows, current="", department=""):
             carrier,pending=pending,""
         for part in _summary_parts(text):
             p=fold(part)
+            if is_bot and not re.match(r"^(?:transporte|sucursal|agencia|envio)\s*:", p):
+                continue
             m=EXPLICIT_T.fullmatch(p)
             if m and not BAD_SHIP.search(p) and not re.search(r"\b(?:o|confirma|confirmar|si)\b",m[1]):
                 value=(part.split(":",1)[1].strip() if ":" in part else m[1])
@@ -492,14 +526,21 @@ def _staff_summary(text):
     colors={fold(m[1]) for ln in parts if (m:=RECAP_COLOR.match(ln)) and COLOR_RX.fullmatch(fold(m[1]))}
     if len(sizes)>1 or len(colors)>1: return {}
     full_names=[]
+    in_items = False
     for ln in parts:
         s=fold(ln)
         if RECAP_ITEM.match(ln):
-            label_items.append(RECAP_ITEM.sub("",ln))
+            rest = RECAP_ITEM.sub("",ln).strip()
+            if rest:
+                label_items.append(rest)
+            in_items = True
             continue
+        if in_items and re.match(r"^(?:total|pago|nota|observaci[oó]n|subtotal|env[ií]o|descuento|nombre|departamento|ciudad|transporte|sucursal|agencia|tel[eé]fono|ci|ref)\s*[:\-]", s):
+            in_items = False
         if ITEM.search(s) and re.match(r"^(?:(?:\d{1,2}|un|una|dos|tres|cuatro)\s*[x×]?\s+)?(?:henley|polo|short|bermuda|malla|traje|banador|camisa|pantal)",s):
             naked_items.append(ln)
             continue
+        in_items = False
         route=ROUTE.match(s)
         if route:
             value=ln.split(":",1)[1].strip() if ":" in ln else route[1]
@@ -537,7 +578,7 @@ def _staff_summary(text):
 def latest_staff_summary(rows):
     for i in range(len(rows)-1,-1,-1):
         role,value=rows[i][2:]
-        if role!="staff": continue
+        if role not in ("staff","bot"): continue
         recap=_staff_summary(value)
         if not recap: continue
         # Do not apply a stale recap over a customer's later correction,

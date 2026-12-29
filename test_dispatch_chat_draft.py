@@ -201,3 +201,54 @@ class TestChatDraft(unittest.TestCase):
         self.assertIn("1 × Shorts de baño verde oliva M", f["pedido"])
         self.assertIn("1 × Shorts de baño rojo XL", f["pedido"])
         self.assertIn("1 × Short arena L", f["pedido"])
+
+    def test_botcake_v20_pipe_recap_and_transport_branch_combined(self):
+        v20 = (
+            "RESUMEN DE PEDIDO\n"
+            "Nombre completo: Mateo Ramírez\n"
+            "Departamento: Cochabamba\n"
+            "Ciudad: Cochabamba\n"
+            "Transporte: Flota Bolívar\n"
+            "Sucursal: Terminal central\n"
+            "Pedido:\n"
+            "- 1 × Polo | Negro | L — Bs 280\n"
+            "- 1 × Shorts de baño | Verde Oliva | M — Bs 280\n"
+            "Total: Bs 560\n"
+            "Pago: pendiente de verificación"
+        )
+        p = self.payload([(3, "staff", v20)])
+        p["messages"][0]["from"] = {"id": self.page, "is_automated": True, "ai_generated": True}
+        f = prepare_draft(self.page, self.cid, self.stamp, p)["fields"]
+        self.assertEqual(f["nombre"], "Mateo Ramírez")
+        self.assertEqual(f["departamento"], "Cochabamba")
+        self.assertEqual(f["sucursal"], "Terminal central · Transporte: Flota Bolívar")
+        self.assertEqual(f["pedido"], "1 × Polo negro L / 1 × Shorts de baño verde oliva M")
+
+    def test_summarize_window_supports_swim_shorts_and_active_colors(self):
+        from dispatch_summary import summarize_window
+        res = summarize_window(
+            [
+                {"role": "customer", "text": "Quiero 1 short de baño marfil L"},
+                {"role": "customer", "text": "Cochabamba"},
+                {"role": "staff", "text": "¿Nombre completo?"},
+                {"role": "customer", "text": "Lucas Mendoza"},
+                {"role": "customer", "text": "Sucursal: Terminal central"},
+            ],
+            verified_window=True,
+            verified_phone="+59170012345",
+        )
+        self.assertEqual(res["status"], "ready")
+        self.assertEqual(res["fields"]["pedido"], "1 × Shorts de baño marfil L")
+        res2 = summarize_window(
+            [
+                {"role": "customer", "text": "Quiero 1 polo azul L"},
+                {"role": "customer", "text": "La Paz"},
+                {"role": "staff", "text": "¿Nombre completo?"},
+                {"role": "customer", "text": "Andrea Rojas"},
+                {"role": "customer", "text": "Sucursal: Zona Sur"},
+            ],
+            verified_window=True,
+            verified_phone="+59170012345",
+        )
+        self.assertEqual(res2["status"], "ready")
+        self.assertEqual(res2["fields"]["pedido"], "1 × Polo azul L")
