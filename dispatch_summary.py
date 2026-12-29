@@ -10,9 +10,9 @@ from typing import Any
 def fold(s: str) -> str:
     return ' '.join(''.join(c for c in unicodedata.normalize('NFKD',s.lower()) if not unicodedata.combining(c)).split())
 
-PRODUCT = re.compile(r'\b(henleys?|polos?|shorts?|bermudas?|pantalon(?:es)?(?: largos?)?)\b')
+PRODUCT = re.compile(r'\b(henleys?|camisas?(?:\s+(?:manga\s+larga|con\s+cuello|fosters))?|polos?|shorts?\s+de\s+bano|mallas?(?:\s+de\s+bano)?|trajes?\s+de\s+bano|banador(?:es)?|shorts?|bermudas?|pantalon(?:es)?(?: largos?)?)\b')
 SIZE = re.compile(r'\b(XXL|XL|XS|S|M|L)\b',re.I)
-COLOR = re.compile(r'\b(azul marino|verde claro|azul|negro|negra|blanco|blanca|celeste|beige|crema|arena|ocre|bordo|marron|perla|verde|gris)\b')
+COLOR = re.compile(r'\b(azul marino|verde claro|verde oliva|verde agua|azul|negro|negra|blanco|blanca|celeste|beige|crema|arena|marfil|ocre|bordo|marron|perla|verde|gris|rojo|roja)\b')
 CHOICE = re.compile(r'\b(quiero|dame|mandame|llevo|mejor|cambia|cambiame|elegi|elijo|confirmo|en talle|en talla|talle|talla|color|al final|prefiero)\b')
 HEDGE = re.compile(r'\b(o|todavia no|estoy viendo|no se|capaz|puede ser cualquiera)\b')
 CITIES={fold(s):s for s in ('Santa Cruz de la Sierra','Santa Cruz','Cochabamba','La Paz','El Alto','Sucre','Potosí','Tarija','Oruro','Trinidad','Cobija','Montero','Chimoré','Warnes','Yacuiba','Sacaba','Quillacollo','Riberalta','Uyuni','Beni','Pando','Chuquisaca')}
@@ -25,8 +25,16 @@ STOP_NAME=set('quiero llevar mandame dame pago entrega confirmar gracias negro n
 MAX_TEXT=1500
 
 def product(s):
-    p=PRODUCT.findall(s)
-    return [{'henleys':'henley','polos':'polo','short':'shorts','bermuda':'shorts','bermudas':'shorts'}.get(x,'pantalon' if x.startswith('pantalon') else x) for x in p]
+    out=[]
+    for x in PRODUCT.findall(s):
+        if x.startswith('henley'): out.append('henley')
+        elif x.startswith('camisa'): out.append('camisa')
+        elif 'de bano' in x or x.startswith(('malla','traje','banador')): out.append('shorts_bano')
+        elif x.startswith(('short','bermuda')): out.append('shorts')
+        elif x.startswith('polo'): out.append('polo')
+        elif x.startswith('pantalon'): out.append('pantalon')
+        else: out.append(x)
+    return out
 
 def pick_name(text):
     t=text.strip(' .,!¡¿?')
@@ -87,7 +95,7 @@ def summarize_window(messages: list[dict[str, str]], *, verified_window: bool=Fa
         if ask=='destination' and len(t)<=100 and re.search(r'\b(zona|sucursal|agencia|terminal|avenida|calle)\b',s):
             fields['sucursal']=t;continue
         ps=product(s)
-        colors=[{'negra':'negro','blanca':'blanco'}.get(c,c) for c in COLOR.findall(s)]
+        colors=[{'negra':'negro','blanca':'blanco','roja':'rojo'}.get(c,c) for c in COLOR.findall(s)]
         sizes=[m.group(1).upper() for m in SIZE.finditer(t) if m.group(1).upper() not in {'S','M','L'} or m.group(1).isupper() or re.search(r'\b(?:talle|talla)\b|\ben [sml]\b',s)]
         # Mere requests for availability, price or logistics do not update a confirmed order.
         if '?' in t and not re.search(r'\b(quiero|llevo|mejor|cambia|elijo|confirmo)\b',s): continue
@@ -115,14 +123,16 @@ def summarize_window(messages: list[dict[str, str]], *, verified_window: bool=Fa
     if selection_uncertain: review.add('variante en duda')
     for key,val in [('producto',chosen_product),('talle',size),('color',color),('nombre completo',fields['nombre']),('destino',fields['departamento']),('entrega',fields['sucursal'])]:
         if not val: review.add('falta '+key)
-    valid={'henley':({'M','L','XL'},{'negro','blanco','azul','azul marino','celeste','beige'}),
-           'polo':({'M','L','XL'},{'negro','blanco','azul marino','beige'}),
-           'shorts':({'S','M','L','XL'},{'crema','ocre','beige','verde claro','blanco','negro','celeste'}),
+    valid={'henley':({'M','L','XL'},{'negro','blanco','azul','azul marino','celeste','beige','arena','marron'}),
+           'camisa':({'M','L','XL'},{'celeste','azul marino','azul','negro','blanco','crema','beige','gris'}),
+           'polo':({'M','L','XL'},{'negro','blanco','azul','azul marino','beige'}),
+           'shorts':({'S','M','L','XL'},{'crema','ocre','beige','verde claro','verde','perla','arena','blanco','negro','celeste'}),
+           'shorts_bano':({'M','L','XL'},{'negro','blanco','marfil','arena','celeste','verde oliva','verde agua','rojo'}),
            'pantalon':({'M','L','XL'},{'beige','blanco','azul marino','bordo','celeste','verde claro'})}
     if chosen_product and size and color:
         vs,vc=valid[chosen_product]
         if size not in vs or color not in vc: review.add('variante fuera del catálogo confirmado')
         else:
-            label={'henley':'Henley','polo':'Polo','shorts':'Short','pantalon':'Pantalón'}[chosen_product]
+            label={'henley':'Henley','camisa':'Camisa manga larga','polo':'Polo','shorts':'Short','shorts_bano':'Shorts de baño','pantalon':'Pantalón'}[chosen_product]
             fields['pedido']=f'{quantity} × {label} {color} {size}'
     return dict(status='review' if review else 'ready',fields=fields,review=sorted(review))

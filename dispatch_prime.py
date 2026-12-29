@@ -77,7 +77,7 @@ def _db(path):
             id TEXT PRIMARY KEY, thread TEXT NOT NULL, event TEXT UNIQUE NOT NULL,
             added TEXT NOT NULL, fields TEXT NOT NULL,
             state TEXT NOT NULL CHECK(state IN ('review','reserved','printed','ignored')))""")
-        db.execute("CREATE TABLE IF NOT EXISTS prime_projection_v5 (event TEXT PRIMARY KEY)")
+        db.execute("CREATE TABLE IF NOT EXISTS prime_projection_v6 (event TEXT PRIMARY KEY)")
         db.execute("""CREATE TABLE IF NOT EXISTS prime_projection_retry (
             event TEXT PRIMARY KEY, attempts INTEGER NOT NULL, checked_at TEXT NOT NULL)""")
         yield db
@@ -111,7 +111,7 @@ def _feed(path, page, cutoff, source, *, include_tag_added_at=False):
                 active, now = _active(page,cutoff,source)
                 db.execute("DELETE FROM prime WHERE added<?", ((now-TTL).isoformat(),))
                 db.commit()
-                db.execute("DELETE FROM prime_projection_v5 WHERE event NOT IN (SELECT event FROM prime)")
+                db.execute("DELETE FROM prime_projection_v6 WHERE event NOT IN (SELECT event FROM prime)")
                 db.commit()
                 db.execute("DELETE FROM prime_projection_retry WHERE event NOT IN (SELECT event FROM prime)")
                 db.commit()
@@ -122,7 +122,7 @@ def _feed(path, page, cutoff, source, *, include_tag_added_at=False):
                     existing = db.execute("SELECT state,fields FROM prime WHERE event=?", (event,)).fetchone()
                     if existing and existing["state"] != "review":
                         continue
-                    marker = db.execute("SELECT 1 FROM prime_projection_v5 WHERE event=?", (event,)).fetchone()
+                    marker = db.execute("SELECT 1 FROM prime_projection_v6 WHERE event=?", (event,)).fetchone()
                     retry = db.execute("SELECT attempts,checked_at FROM prime_projection_retry WHERE event=?", (event,)).fetchone()
                     if existing and marker:
                         previous_fields = json.loads(existing["fields"])
@@ -139,7 +139,8 @@ def _feed(path, page, cutoff, source, *, include_tag_added_at=False):
                     previous=db.execute("SELECT MAX(added) AS dt FROM prime WHERE thread=? AND added<?", (thread,added.isoformat())).fetchone()["dt"]
                     # A first dispatch can refer to chat messages predating launch.
                     baseline = _date(previous) if previous else None
-                    data = source.read_recent_messages(cid)
+                    floor = max(added - timedelta(hours=24), baseline or added - timedelta(hours=24))
+                    data = source.read_recent_messages(cid, floor=floor)
                     if data.get("success") is not True or data.get("conversation_id") != cid:
                         raise SourceUnavailable("No se pudo verificar el chat etiquetado")
                     draft=prepare_draft(page,cid,added,data,previous_dispatch=baseline,allow_older_recap=True)
@@ -165,7 +166,7 @@ def _feed(path, page, cutoff, source, *, include_tag_added_at=False):
                     else:
                         db.execute("INSERT OR IGNORE INTO prime VALUES(?,?,?,?,?,?)",
                                    (identity,thread,event,added.isoformat(),fields,state))
-                    db.execute("INSERT OR IGNORE INTO prime_projection_v5 VALUES(?)",(event,))
+                    db.execute("INSERT OR IGNORE INTO prime_projection_v6 VALUES(?)",(event,))
                     db.execute("""INSERT INTO prime_projection_retry(event,attempts,checked_at) VALUES(?,1,?)
                                   ON CONFLICT(event) DO UPDATE SET attempts=attempts+1,checked_at=excluded.checked_at""",
                                (event,now.isoformat()))

@@ -25,7 +25,7 @@ class _PilotInbox:
         return 1
     def find_active_additions(self,**kwargs):
         return [(self.cid,self.tagged)]
-    def read_recent_messages(self,cid):
+    def read_recent_messages(self,cid,*,floor=None,max_pages=6):
         text="Nombre: PRUEBA FOSTERS\nPedido: 1 Polo negro talle L\nEnvío: Santa Cruz - Agencia de prueba"
         return {"success":True,"conversation_id":cid,
                 "conv_from":{"id":"pilot-buyer"},"messages":[

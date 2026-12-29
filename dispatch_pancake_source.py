@@ -232,4 +232,19 @@ class PancakeInbox:
                 batch = _object(self._get(1, path, current_count=str(offset)))
             except SourceUnavailable:
                 break
+        # Sort newest-first so prepare_draft's monotonicity check holds even when
+        # individual paginated slices arrive in ascending order.
+        if len(combined) > 1:
+            keyed = []
+            all_dated = True
+            for idx, m in enumerate(combined):
+                try:
+                    ts = _date(_object(m).get("inserted_at")).timestamp()
+                except SourceUnavailable:
+                    all_dated = False
+                    break
+                keyed.append((ts, -idx, m))
+            if all_dated:
+                keyed.sort(key=lambda item: (item[0], item[1]), reverse=True)
+                combined = [item[2] for item in keyed]
         return dict(first, messages=combined)

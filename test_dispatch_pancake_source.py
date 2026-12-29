@@ -59,6 +59,40 @@ class SourceTest(TestCase):
         self.assertEqual(len(res["messages"]), 40)
         self.assertEqual(res["messages"][39]["id"], "m-39")
 
+    def test_read_recent_messages_sorts_mixed_ascending_pages_descending(self):
+        from datetime import timedelta
+        from dispatch_chat_draft import prepare_draft
+        base = datetime(2026, 12, 9, 18, 30, tzinfo=timezone.utc)
+        def mk_msg(idx, text=None):
+            return {
+                "id": f"m-{idx}",
+                "page_id": "waba_test",
+                "conversation_id": "thread-1",
+                "type": "INBOX",
+                "from": {"id": "waba_test"},
+                "inserted_at": (base - timedelta(minutes=idx)).isoformat(),
+                "original_message": text or f"msg {idx}",
+            }
+        # First page is indices 29..0 (ascending), second page is 39..30 (ascending).
+        p1 = [mk_msg(i) for i in range(29, -1, -1)]
+        p2 = [mk_msg(i) for i in range(39, 29, -1)]
+        p2[2] = mk_msg(37, "RESUMEN DE PEDIDO\nNombre completo: Carlos Prueba\nDepartamento: Santa Cruz\nSucursal: Yango\nPedido:\n- 1 × Polo | Negro | L")
+        def fake_get(version, path, **query):
+            off = int(query.get("current_count", "0"))
+            return {
+                "success": True,
+                "conversation_id": "thread-1",
+                "conv_from": {"id": "wa_59170001234"},
+                "messages": p1 if off == 0 else p2,
+            }
+        self.src._get = Mock(side_effect=fake_get)
+        res = self.src.read_recent_messages("thread-1", floor=base - timedelta(hours=2))
+        self.assertEqual(res["messages"][0]["id"], "m-0")
+        self.assertEqual(res["messages"][-1]["id"], "m-39")
+        draft = prepare_draft("waba_test", "thread-1", base + timedelta(minutes=1), res)
+        self.assertEqual(draft["fields"]["nombre"], "Carlos Prueba")
+        self.assertEqual(draft["fields"]["pedido"], "1 × Polo negro L")
+
     def test_no_historical_removed_conflicted_or_unrelated(self):
         self.src._get = Mock(return_value={"conversations":[
             self.row(("17:45","add"),cid="old"), self.row(("18:01","add"),("18:02","remove"),cid="removed"),
