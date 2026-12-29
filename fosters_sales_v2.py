@@ -75,8 +75,8 @@ PRODUCTS = {
     },
     'shorts_de_bano': {
         'name': 'Shorts de baño Fosters',
-        'price_bs': 275,
-        'packs_bs': {1: 275},
+        'price_bs': 280,
+        'packs_bs': {1: 280},
         'colors': ['Negro', 'Blanco', 'Marfil', 'Arena', 'Celeste', 'Verde Oliva', 'Verde Agua', 'Rojo'],
         'sizes': SIZES,
         'own_stock_tracked': True,
@@ -165,7 +165,7 @@ def rejected_product(key):
             'message': (
                 'Por el momento Henley y la camisa de lino están pausadas hasta enero porque el proveedor se quedó sin stock. '
                 'Ahora mismo tenemos disponible la camisa manga larga con cuello (Bs 300, sin stock propio), '
-                'Polo (Bs 280), Shorts de lino (Bs 250), Shorts de baño (Bs 275) y Pantalón largo (Bs 300).'
+                'Polo (Bs 280), Shorts de lino (Bs 250), Shorts de baño (Bs 280) y Pantalón largo (Bs 300).'
             ),
             'suggested_alternative': 'camisa',
             'url': PRODUCTS['camisa']['url'],
